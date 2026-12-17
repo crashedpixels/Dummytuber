@@ -1,0 +1,53 @@
+{
+	"Version": 3,
+	"FileReferences": {
+		"Moc": "CrashDummyVillain.moc3",
+		"Textures": [
+			"CrashDummyVillain.4096/texture_00.png",
+			"CrashDummyVillain.4096/texture_01.png"
+		],
+		"DisplayInfo": "CrashDummyVillain.cdi3.json",
+		"Physics": "CrashDummyVillain.physics3.json",
+		"Expressions": [
+			{
+				"Name": "Angry",
+				"File": "expressions/Angry.exp3.json"
+			},
+			{
+				"Name": "Shocked",
+				"File": "expressions/Shocked.exp3.json"
+			},
+			{
+				"Name": "SmugWink",
+				"File": "expressions/SmugWink.exp3.json"
+			}
+		]
+	},
+	"Groups": [
+		{
+			"Target": "Parameter",
+			"Name": "EyeBlink",
+			"Ids": [
+				"ParamEyeLOpen",
+				"ParamEyeROpen"
+			]
+		},
+		{
+			"Target": "Parameter",
+			"Name": "LipSync",
+			"Ids": [
+				"ParamMouthOpenY"
+			]
+		}
+	],
+	"HitAreas": [
+		{
+			"Id": "face",
+			"Name": "Head"
+		},
+		{
+			"Id": "chest",
+			"Name": "Body"
+		}
+	]
+}

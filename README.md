@@ -1,1 +1,62 @@
-r
+# DummyTuber: source code
+
+DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the CrashDummyVillain model. It runs the model straight from its `.moc3` file, with its own renderer and no Live2D SDK, and it exports VTube Studio-ready zips.
+
+## Layout
+| Path | What it is |
+|---|---|
+| `app/index.html` | The whole app page: moc3 reader and WebGL renderer, physics, expressions, tracking hub, rig editor UI, rules engine, stream integrations panel |
+| `app/rig_builder/rig_builder.js` | Builds the rigged `.moc3` and model files from the layer PNGs and `edits.json` (the editor's live rebuild and export use this) |
+| `app/rig_editor/` | Rig editor helpers |
+| `app/tracking/accuracy.js` | Tracking math: One Euro filter, auto-calibration, face geometry, blink stabilizer, body pose |
+| `app/vendor/mediapipe/` | Google MediaPipe face and pose models (Apache-2.0) |
+| `app/defaults/` | The CrashDummyVillain model and its rig project (layers and edits), copied into the user's data folder on first start |
+| `main.js` | Electron main process: window, local server, menus, data folder, IPC |
+| `preload.js` | The only bridge from the page to Node (`trackerBridge`, `integBridge`) |
+| `trackers_main.js` | Network trackers: VTube Studio phone app, iFacialMocap, VMC (OSC), OpenSeeFace |
+| `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), OpenDeck page setup |
+| `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
+| `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
+| `browser/` | Python server and start scripts for the no-install browser version |
+| `tools/model_pipeline/` | Python reference versions of the moc3 writer (`moc3lib.py`) and the rig builder (`build13.py`). `rig_builder.js` is checked against them so both produce the same rig |
+| `OPENDECK_INTEGRATION.md` | How DummyTuber and OpenDeck talk to each other |
+
+## Run from source
+Needs Node.js 20 or newer.
+```bash
+npm install
+```
+```bash
+npm start
+```
+
+## Build the desktop apps
+```bash
+npm run dist:linux
+```
+```bash
+npm run dist:win
+```
+```bash
+npm run dist:mac
+```
+- **Output:** the builds land in `dist/`.
+- **Windows:** builds fine on Linux or Mac; no Wine is needed.
+- **Mac:** the zips are unsigned. Without a paid Apple certificate, users see the "unidentified developer" warning, which the main README explains how to get past. To build on Linux, sign with `rcodesign sign dist/mac/DummyTuber.app` (ad-hoc), then zip the `.app`.
+
+## Browser version
+```bash
+python3 browser/make_browser_build.py
+```
+```bash
+python3 build/browser/editor_server.py
+```
+
+## Rebuilding the Stream Deck plugin after editing it
+```bash
+cd streamdeck && rm -f com.dummytuber.control.streamDeckPlugin && python3 -m zipfile -c com.dummytuber.control.streamDeckPlugin com.dummytuber.control.sdPlugin
+```
+
+## Notes
+- Live2D, Cubism and VTube Studio belong to their owners. DummyTuber reads and writes the `.moc3` format itself and does not include Live2D's Cubism Core.
+- Logins and tokens are saved in the user's data folder (`integrations.json`), encrypted with the operating system's keychain where available. None are in this source.

@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DummyTuber</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --panel: #1c1f26; --line: #2c313b; --text: #e7e9ee; --dim: #9aa1ad; --accent: #f2c21b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #111; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; right: 340px; }
+  body.hide-ui #stage { right: 0; }
+  canvas#gl { width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas#gl:active { cursor: grabbing; }
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 340px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 10px 12px 40px; }
+  body.hide-ui #panel { display: none; }
+  h1 { font-size: 16px; margin: 2px 0 8px; display: flex; align-items: center; gap: 8px; }
+  h1 .dot { width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(#111 0 25%, var(--accent) 0 50%, #111 0 75%, var(--accent) 0); border: 2px solid #111; outline: 1px solid var(--accent); }
+  details { border-top: 1px solid var(--line); padding: 6px 0; }
+  summary { cursor: pointer; font-weight: 600; padding: 4px 0; color: var(--text); }
+  .row { display: flex; align-items: center; gap: 6px; margin: 5px 0; flex-wrap: wrap; }
+  .row label { color: var(--dim); }
+  button { background: #2a2f3a; color: var(--text); border: 1px solid #3a404c; border-radius: 6px; padding: 5px 9px; cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+  input[type=range] { flex: 1; min-width: 80px; accent-color: var(--accent); }
+  input[type=color] { width: 34px; height: 24px; border: none; background: none; padding: 0; }
+  select { background: #2a2f3a; color: var(--text); border: 1px solid #3a404c; border-radius: 6px; padding: 4px; font: inherit; }
+  .param { display: grid; grid-template-columns: 112px 1fr 44px 16px; align-items: center; gap: 4px; margin: 2px 0; }
+  .param span.name { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+  .param span.val { font-variant-numeric: tabular-nums; text-align: right; font-size: 12px; }
+  .param .pin { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #555; cursor: pointer; }
+  .param .pin.on { background: var(--accent); border-color: var(--accent); }
+  #status { color: var(--dim); font-size: 12px; min-height: 16px; }
+  #toast { position: fixed; left: 12px; bottom: 12px; background: rgba(0,0,0,.7); padding: 6px 10px; border-radius: 6px; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  #toast.show { opacity: 1; }
+  #drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(242,194,27,.15); border: 3px dashed var(--accent); font-size: 20px; z-index: 5; }
+  body.dragging #drop { display: flex; }
+  #cam { position: fixed; left: 12px; top: 12px; width: 200px; border-radius: 8px; border: 1px solid var(--line); transform: scaleX(-1); display: none; }
+  body.show-cam #cam { display: block; }
+  small, .hint { color: var(--dim); font-size: 11.5px; }
+  kbd { background: #2a2f3a; border: 1px solid #3a404c; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+  .meter { height: 6px; background: #2a2f3a; border-radius: 3px; overflow: hidden; flex: 1; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .trk { margin: 6px 0; font-size: 12px; } .trk b { color: var(--text); } .trk input { background: #14171d; color: var(--text); border: 1px solid #3a404c; border-radius: 4px; padding: 3px; font: inherit; }
+  .trk .st { flex-basis: 100%; }
+  .ig input, .rule input, .rule select { background: #14171d; color: var(--text); border: 1px solid #3a404c; border-radius: 4px; padding: 3px; font: inherit; font-size: 12px; }
+  .rule { border: 1px solid #3a404c; border-radius: 6px; padding: 5px 6px; margin: 6px 0; font-size: 12px; }
+  .rule.off { opacity: .55; } .rule .act { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 0 14px; align-items: center; }
+  .rule button { padding: 2px 6px; }
+  .ig input:not([type=checkbox]) { flex: 1 1 40px; min-width: 0; } .ig #ctlPort, .ig #dcPrefix, .ig #odPort { flex: 0 0 52px; } .ig button { flex: 0 0 auto; }
+  .rule input[data-k=name] { flex: 1 1 80px; min-width: 0; } .rule select { max-width: 100%; }
+  /* rig editor */
+  #edRef, #edOverlay { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+  #stage canvas#gl { position: relative; z-index: 1; }
+  #edOverlay { z-index: 2; cursor: default; }
+  body.editing #edRef, body.editing #edOverlay { display: block; }
+  #edLeft { position: fixed; left: 0; top: 0; bottom: 0; width: 230px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; display: none; z-index: 3; }
+  body.editing #edLeft { display: block; }
+  body.editing #stage { left: 230px; }
+  #edLayers { list-style: none; margin: 0; padding: 2px 0 30px; }
+  #edLayers li { display: flex; gap: 6px; padding: 3px 10px; cursor: pointer; user-select: none; font-size: 12.5px; }
+  #edLayers li:hover { background: #262b35; }
+  #edLayers li.sel { background: #24406e; }
+  #edLayers li .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #edLayers li .g { color: var(--dim); font-size: 11px; }
+  #edLayers li.edited .nm::after { content: ' \2022'; color: var(--accent); }
+  .ed-sec { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 10px 0 4px; }
+  .ed-grid { display: grid; grid-template-columns: 52px 1fr 26px 1fr; gap: 4px 6px; align-items: center; }
+  .ed-grid label { color: var(--dim); font-size: 12px; }
+  .ed-grid input { width: 100%; min-width: 0; background: #14171d; color: var(--text); border: 1px solid #3a404c; border-radius: 4px; padding: 3px 4px; font: inherit; }
+  #edAttach { width: 100%; }
+  #edBanner { position: absolute; left: 0; right: 0; top: 0; z-index: 4; background: #7a2b2b; color: #fff; padding: 7px 10px; font-size: 12.5px; display: none; }
+  #edPanel { display: none; }
+  body.editing #edPanel { display: block; }
+  #edErr { color: #ff8080; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="edRef"></canvas><canvas id="gl"></canvas><canvas id="edOverlay"></canvas><div id="edBanner"></div></div>
+<div id="edLeft"><div class="ed-sec" style="margin:10px 10px 4px">Parts (front at top)</div><ul id="edLayers"></ul></div>
+<video id="cam" playsinline muted></video>
+<div id="drop">Drop a model folder (the one with the .model3.json)</div>
+<div id="toast"></div>
+
+<div id="panel">
+  <h1><span class="dot"></span>DummyTuber</h1>
+  <div id="status">Starting...</div>
+
+  <details open id="edDetails">
+    <summary>Rig editor</summary>
+    <div class="row"><button id="edToggle">Edit rig</button>
+      <label title="Keep the model in its rest pose while you edit, so parts don't move under the mouse"><input type="checkbox" id="edStill" checked> Hold still</label></div>
+    <div class="hint">Move, resize, rotate, add and attach parts right on the model. Changes show instantly; untick Hold still to see them move.</div>
+    <div id="edPanel">
+      <div class="row"><button id="edUndo" title="Ctrl+Z">Undo</button><button id="edRedo" title="Ctrl+Y">Redo</button><button id="edSave" title="Ctrl+S">Save</button><button id="edZoom" title="Z">Zoom to part</button></div>
+      <div class="hint" id="edStatus"></div><div id="edErr"></div>
+      <div class="ed-sec">Selected part</div>
+      <div class="hint" id="edSel"></div>
+      <div class="ed-grid" style="margin-top:4px">
+        <label>X</label><input type="number" id="edX"><label>Y</label><input type="number" id="edY">
+        <label>Width</label><input type="number" id="edW"><label>H</label><input type="number" id="edH">
+        <label>Scale %</label><input type="number" id="edS"><label>Rot°</label><input type="number" id="edR" step="0.5">
+      </div>
+      <div class="ed-sec">Attached to</div>
+      <select id="edAttach"></select>
+      <div class="row">
+        <button id="edFlip">Flip</button><button id="edMirror" title="Copy this part's size and place to its _L/_R partner, mirrored">Mirror to other side</button><button id="edReset">Reset</button>
+        <button id="edUp" title="Draw in front">Forward</button><button id="edDown" title="Draw behind">Back</button>
+      </div>
+      <div class="ed-sec">Import</div>
+      <div class="row">
+        <button id="edImport" title="Or drop image files on the model">Add image as new part…</button>
+        <button id="edReplace">Replace part image…</button>
+        <button id="edRestore">Restore original image</button><button id="edDelete">Delete added part</button>
+        <input type="file" id="edFileNew" accept="image/*" multiple hidden><input type="file" id="edFileRep" accept="image/*" hidden><input type="file" id="edFileRef" accept="image/*" hidden>
+      </div>
+      <div class="ed-sec">Reference</div>
+      <div class="row"><label><input type="checkbox" id="edRefOn" checked> Show</label><label><input type="checkbox" id="edRefTop"> On top</label><input type="range" id="edRefOp" min="0" max="1" step="0.05" value="0.3"></div>
+      <div class="ed-grid"><label>Ref X</label><input type="number" id="edRX"><label>Y</label><input type="number" id="edRY"><label>Scale</label><input type="number" id="edRS" step="0.01"><span></span><span></span></div>
+      <div class="row"><button id="edRefLoad">Load reference image…</button><button id="edRefDefault">Default</button></div>
+      <div class="ed-sec">Show</div>
+      <div class="row"><label><input type="checkbox" id="edPivots" checked> Pivots</label><label><input type="checkbox" id="edOutlines"> Outlines</label><label title="Lets you click the teeth, tongue, mouth back, grin and tight lips"><input type="checkbox" id="edHidden"> Mouth parts</label></div>
+      <div class="ed-sec">Export</div>
+      <div class="row"><button id="edInstall" class="on" title="Make this the model DummyTuber opens, and save a VTube Studio zip">Install in DummyTuber</button><button id="edExport">Download VTube Studio zip</button></div>
+      <div class="hint" id="edOut"></div>
+      <div class="hint">Drag: move · square handles: resize (Shift keeps shape) · round handle: rotate · arrows nudge · Ctrl+click: several · Alt+click: part underneath · right-drag or Space-drag: pan · wheel: zoom · F: whole model · Z: selection</div>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Model</summary>
+    <div class="row">
+      <button id="btnOpen">Open model folder</button>
+      <input id="folder" type="file" webkitdirectory multiple hidden>
+    </div>
+    <div class="row hint" id="modelInfo"></div>
+  </details>
+
+  <details open>
+    <summary>Tracking</summary>
+    <div class="ed-sec">Webcam</div>
+    <div class="row">
+      <button id="btnCam">Start webcam</button>
+      <button id="btnCalib" title="Face the screen with your arms hanging down, then press">Center</button>
+      <button id="btnShowCam">Preview</button>
+    </div>
+    <div class="row"><label>Camera</label><select id="camSel"></select></div>
+    <div class="row"><label><input type="checkbox" id="camBody"> Also track body from the webcam (lean, arms)</label></div>
+    <div id="netSources">
+      <div class="ed-sec">Phone and PC trackers</div>
+      <div class="trk" data-kind="vtsphone"><b>VTube Studio phone app</b> (iPhone/Android face)<div class="row"><label>Phone IP</label><input class="ip" placeholder="192.168.1.20" size="13"><button class="go">Connect</button><span class="st hint"></span></div></div>
+      <div class="trk" data-kind="ifm"><b>iFacialMocap</b> (iPhone face)<div class="row"><label>Phone IP</label><input class="ip" placeholder="192.168.1.20" size="13"><button class="go">Connect</button><span class="st hint"></span></div></div>
+      <div class="trk" data-kind="vmc"><b>VMC protocol</b> (face + body: XR Animator, Webcam Motion Capture, SlimeVR, VSeeFace...)<div class="row"><label>Port</label><input class="port" value="39539" size="6"><button class="go">Listen</button><span class="st hint"></span></div></div>
+      <div class="trk" data-kind="osf"><b>OpenSeeFace</b> (webcam face tracker)<div class="row"><label>Port</label><input class="port" value="11573" size="6"><button class="go">Listen</button><span class="st hint"></span></div></div>
+    </div>
+    <div id="netNote" class="hint" style="display:none">Phone and PC trackers need the DummyTuber desktop app.</div>
+    <div class="ed-sec">Which tracker drives what</div>
+    <div class="row"><label style="width:44px">Face</label><select id="faceFrom"></select></div>
+    <div class="row"><label style="width:44px">Body</label><select id="bodyFrom"></select></div>
+    <div class="hint" id="trkLive"></div>
+    <div class="ed-sec">Feel</div>
+    <div class="row"><label style="width:84px">Head range</label><input id="sensHead" type="range" min="0.5" max="2" step="0.05" value="1.2"></div>
+    <div class="row"><label style="width:84px">Smoothing</label><input id="smooth" type="range" min="0" max="0.95" step="0.01" value="0.55"></div>
+    <div class="row"><label style="width:84px">Mouth gain</label><input id="sensMouth" type="range" min="0.5" max="3" step="0.05" value="1.6"></div>
+    <div class="row"><label style="width:84px">Arm range</label><input id="sensArm" type="range" min="0.3" max="2" step="0.05" value="1"></div>
+    <div class="row">
+      <label><input type="checkbox" id="mirror" checked> Mirror</label>
+      <label><input type="checkbox" id="flipX"> Flip turn</label>
+      <label><input type="checkbox" id="flipY"> Flip nod</label>
+      <label><input type="checkbox" id="flipZ"> Flip tilt</label>
+    </div>
+    <div class="row"><button id="btnMic">Mic lip sync</button><div class="meter"><i id="micLevel"></i></div></div>
+    <div class="row">
+      <label><input type="checkbox" id="autoBlink" checked> Auto blink</label>
+      <label><input type="checkbox" id="idle" checked> Idle motion</label>
+      <label><input type="checkbox" id="breath" checked> Breathing</label>
+      <label><input type="checkbox" id="physics" checked> Physics</label>
+    </div>
+    <div class="hint">With no tracker running the model idles and blinks by itself. Pin a slider (the dot) to hold it.</div>
+  </details>
+
+  <details id="integDetails">
+    <summary>Stream integrations</summary>
+    <div id="integNote" class="hint" style="display:none">Twitch, Discord, Stream Deck and OpenDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
+    <div id="integNet">
+      <div class="ed-sec">Control API</div><div class="hint">Stream Deck, OpenDeck and scripts send actions here.</div>
+      <div class="row ig"><label>Port</label><input id="ctlPort" size="6" value="18765"><label>Token</label><input id="ctlToken" size="10" placeholder="optional"><label><input type="checkbox" id="ctlLan"> Allow other devices</label><button id="ctlGo">Restart</button></div>
+      <div class="hint" id="ctlSt"></div>
+      <div class="ed-sec">Twitch</div>
+      <div class="row ig"><label>Client ID</label><input id="twId" size="22" placeholder="from dev.twitch.tv"><button id="twSign">Sign in</button><button id="twGo">Connect</button><button id="twOut">Sign out</button></div>
+      <div class="hint" id="twSt"></div>
+      <div class="ed-sec">Discord</div>
+      <div class="row ig"><label>Bot token</label><input id="dcToken" type="password" size="16" placeholder="(saved)"><label>Prefix</label><input id="dcPrefix" size="2" value="!"></div>
+      <div class="row ig"><label>Channel ID</label><input id="dcChan" size="18" placeholder="any channel"><button id="dcGo">Connect</button></div>
+      <div class="row ig"><label>Webhook</label><input id="dcHook" type="password" size="22" placeholder="for posting (optional)"><button id="dcHookSave">Save</button><button id="dcTest">Post snapshot</button></div>
+      <div class="hint" id="dcSt"></div>
+      <div class="ed-sec">Stream Deck and OpenDeck</div>
+      <div class="row"><button id="sdInstall">Install Elgato Stream Deck plugin</button></div>
+      <div class="row ig"><label>OpenDeck port</label><input id="odPort" size="6" value="8765"><button id="odAdd">Add DummyTuber page to OpenDeck</button></div>
+      <div class="hint" id="odSt"></div>
+    </div>
+    <div class="ed-sec">Rules: when this happens, do that</div>
+    <div id="rules"></div>
+    <div class="row"><button id="ruleAdd">Add rule</button><button id="ruleReset">Restore examples</button></div>
+    <div class="ed-sec">Recent events</div>
+    <div id="evLog" class="hint" style="max-height:120px;overflow:auto;white-space:pre-wrap"></div>
+  </details>
+
+  <details open>
+    <summary>Expressions</summary>
+    <div class="row" id="exprs"></div>
+    <div class="hint">Hotkeys: <kbd>1</kbd>-<kbd>9</kbd> toggle, <kbd>0</kbd> clears.</div>
+  </details>
+
+  <details>
+    <summary>View</summary>
+    <div class="row">
+      <button data-frame="face">Face</button><button data-frame="upper">Upper body</button><button data-frame="full">Full body</button>
+    </div>
+    <div class="row">
+      <label>Background</label>
+      <select id="bgMode"><option value="color">Color</option><option value="green">Green screen</option><option value="magenta">Magenta screen</option><option value="checker">Checker</option></select>
+      <input id="bgColor" type="color" value="#3b4252">
+    </div>
+    <div class="row hint">Drag to move, scroll to zoom, double-click to reset. <kbd>H</kbd> hides this panel (for OBS window capture).</div>
+  </details>
+
+  <details>
+    <summary>Test motions</summary>
+    <div class="row">
+      <button data-demo="tour">Full tour</button>
+      <button data-demo="sway">Body sway</button>
+      <button data-demo="look">Look left / right</button>
+      <button data-demo="talk">Talk</button>
+      <button data-react="bonk">Bonk</button><button data-react="nod">Nod</button><button data-react="shake">Shake</button><button data-react="wave">Wave</button><button data-react="laugh">Laugh</button><button data-react="spin_eyes">Spin eyes</button>
+      <button data-demo="stop">Stop</button>
+    </div>
+    <div class="row"><button id="btnRec">Record video</button><small id="recInfo"></small></div>
+  </details>
+
+  <details>
+    <summary>Parameters</summary>
+    <div class="row"><button id="btnUnpin">Unpin all</button></div>
+    <div id="params"></div>
+  </details>
+</div>
+
+<script type="module">
+// =====================================================================================
+//  DummyTuber: a small VTuber app with its own Live2D (moc3 v1) evaluator and WebGL renderer,
+//  Cubism-style pendulum physics, expressions, MediaPipe face tracking and mic lip sync.
+// =====================================================================================
+
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); };
+const status = (msg) => { $('#status').textContent = msg; };
+
+// ------------------------------------------------------------------ moc3 reader
+const COUNT_KEYS = ['parts', 'deformers', 'warpDeformers', 'rotationDeformers', 'artMeshes', 'parameters', 'partKeyforms',
+  'warpDeformerKeyforms', 'rotationDeformerKeyforms', 'artMeshKeyforms', 'keyformPositions', 'keyformBindingIndices',
+  'keyformBindings', 'parameterBindings', 'keys', 'uvs', 'positionIndices', 'drawableMasks', 'drawOrderGroups', 'drawOrderGroupObjects'];
+const SCHEMA = `parts.rt0 rt parts|parts.ids id parts|parts.keyformBindingSourcesIndices i4 parts|parts.keyformSourcesBeginIndices i4 parts|
+parts.keyformSourcesCounts i4 parts|parts.isVisible i4 parts|parts.isEnabled i4 parts|parts.parentPartIndices i4 parts|
+deformers.rt0 rt deformers|deformers.ids id deformers|deformers.keyformBindingSourcesIndices i4 deformers|deformers.isVisible i4 deformers|
+deformers.isEnabled i4 deformers|deformers.parentPartIndices i4 deformers|deformers.parentDeformerIndices i4 deformers|deformers.types i4 deformers|
+deformers.specificSourcesIndices i4 deformers|warpDeformers.keyformBindingSourcesIndices i4 warpDeformers|warpDeformers.keyformSourcesBeginIndices i4 warpDeformers|
+warpDeformers.keyformSourcesCounts i4 warpDeformers|warpDeformers.vertexCounts i4 warpDeformers|warpDeformers.rows u4 warpDeformers|warpDeformers.columns u4 warpDeformers|
+rotationDeformers.keyformBindingSourcesIndices i4 rotationDeformers|rotationDeformers.keyformSourcesBeginIndices i4 rotationDeformers|
+rotationDeformers.keyformSourcesCounts i4 rotationDeformers|rotationDeformers.baseAngles f4 rotationDeformers|artMeshes.rt0 rt artMeshes|artMeshes.rt1 rt artMeshes|
+artMeshes.rt2 rt artMeshes|artMeshes.rt3 rt artMeshes|artMeshes.ids id artMeshes|artMeshes.keyformBindingSourcesIndices i4 artMeshes|
+artMeshes.keyformSourcesBeginIndices i4 artMeshes|artMeshes.keyformSourcesCounts i4 artMeshes|artMeshes.isVisible i4 artMeshes|artMeshes.isEnabled i4 artMeshes|
+artMeshes.parentPartIndices i4 artMeshes|artMeshes.parentDeformerIndices i4 artMeshes|artMeshes.textureNos u4 artMeshes|artMeshes.drawableFlags u1 artMeshes|
+artMeshes.vertexCounts i4 artMeshes|artMeshes.uvSourcesBeginIndices i4 artMeshes|artMeshes.positionIndexSourcesBeginIndices i4 artMeshes|
+artMeshes.positionIndexSourcesCounts i4 artMeshes|artMeshes.drawableMaskSourcesBeginIndices i4 artMeshes|artMeshes.drawableMaskSourcesCounts i4 artMeshes|
+parameters.rt0 rt parameters|parameters.ids id parameters|parameters.maxValues f4 parameters|parameters.minValues f4 parameters|parameters.defaultValues f4 parameters|
+parameters.isRepeat i4 parameters|parameters.decimalPlaces u4 parameters|parameters.parameterBindingSourcesBeginIndices i4 parameters|
+parameters.parameterBindingSourcesCounts i4 parameters|partKeyforms.drawOrders f4 partKeyforms|warpDeformerKeyforms.opacities f4 warpDeformerKeyforms|
+warpDeformerKeyforms.keyformPositionSourcesBeginIndices i4 warpDeformerKeyforms|rotationDeformerKeyforms.opacities f4 rotationDeformerKeyforms|
+rotationDeformerKeyforms.angles f4 rotationDeformerKeyforms|rotationDeformerKeyforms.originX f4 rotationDeformerKeyforms|rotationDeformerKeyforms.originY f4 rotationDeformerKeyforms|
+rotationDeformerKeyforms.scales f4 rotationDeformerKeyforms|rotationDeformerKeyforms.isReflectX i4 rotationDeformerKeyforms|rotationDeformerKeyforms.isReflectY i4 rotationDeformerKeyforms|
+artMeshKeyforms.opacities f4 artMeshKeyforms|artMeshKeyforms.drawOrders f4 artMeshKeyforms|artMeshKeyforms.keyformPositionSourcesBeginIndices i4 artMeshKeyforms|
+keyformPositions.xys f4 keyformPositions|keyformBindingIndices.indices i4 keyformBindingIndices|keyformBindings.parameterBindingIndexSourcesBeginIndices i4 keyformBindings|
+keyformBindings.parameterBindingIndexSourcesCounts i4 keyformBindings|parameterBindings.keysSourcesBeginIndices i4 parameterBindings|
+parameterBindings.keysSourcesCounts i4 parameterBindings|keys.values f4 keys|uvs.xys f4 uvs|positionIndices.indices u2 positionIndices|
+drawableMasks.artMeshSourcesIndices i4 drawableMasks|drawOrderGroups.objectSourcesBeginIndices i4 drawOrderGroups|drawOrderGroups.objectSourcesCounts i4 drawOrderGroups|
+drawOrderGroups.objectSourcesTotalCounts i4 drawOrderGroups|drawOrderGroups.maximumDrawOrders u4 drawOrderGroups|drawOrderGroups.minimumDrawOrders u4 drawOrderGroups|
+drawOrderGroupObjects.types u4 drawOrderGroupObjects|drawOrderGroupObjects.indices i4 drawOrderGroupObjects|drawOrderGroupObjects.selfIndices i4 drawOrderGroupObjects`
+  .split('|').map((s) => s.trim().split(' '));
+
+function parseMoc(buf) {
+  const dv = new DataView(buf);
+  const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+  if (magic !== 'MOC3') throw new Error('Not a .moc3 file');
+  const offs = new Uint32Array(buf.slice(0x40, 0x40 + 480 * 4));
+  const counts = {};
+  COUNT_KEYS.forEach((k, i) => { counts[k] = dv.getUint32(offs[0] + 4 * i, true); });
+  const c = offs[1];
+  const m = { version: dv.getUint8(4), counts,
+    canvas: { ppu: dv.getFloat32(c, true), originX: dv.getFloat32(c + 4, true), originY: dv.getFloat32(c + 8, true),
+              width: dv.getFloat32(c + 12, true), height: dv.getFloat32(c + 16, true) } };
+  if (m.version > 1) console.warn('moc3 version', m.version, '- only the v1 layout is read; newer sections are ignored');
+  const dec = new TextDecoder();
+  SCHEMA.forEach(([name, dt, ck], i) => {
+    const n = counts[ck], o = offs[2 + i];
+    if (dt === 'rt') return;
+    if (dt === 'id') {
+      const arr = [];
+      for (let k = 0; k < n; k++) {
+        const b = new Uint8Array(buf, o + 64 * k, 64); let e = b.indexOf(0); if (e < 0) e = 64;
+        arr.push(dec.decode(b.subarray(0, e)));
+      }
+      m[name] = arr; return;
+    }
+    const T = { i4: Int32Array, u4: Uint32Array, f4: Float32Array, u2: Uint16Array, u1: Uint8Array }[dt];
+    m[name] = new T(buf.slice(o, o + n * T.BYTES_PER_ELEMENT));
+  });
+  return m;
+}
+
+// ------------------------------------------------------------------ model evaluator
+class Model {
+  constructor(moc) {
+    const m = this.m = moc;
+    this.nParams = m.counts.parameters;
+    this.ids = m['parameters.ids'];
+    this.index = Object.fromEntries(this.ids.map((id, i) => [id, i]));
+    this.min = m['parameters.minValues']; this.max = m['parameters.maxValues']; this.def = m['parameters.defaultValues'];
+    this.values = Float32Array.from(this.def);
+    this.pbParam = new Int32Array(m.counts.parameterBindings);
+    for (let i = 0; i < this.nParams; i++) {
+      const b = m['parameters.parameterBindingSourcesBeginIndices'][i], c = m['parameters.parameterBindingSourcesCounts'][i];
+      for (let k = b; k < b + c; k++) this.pbParam[k] = i;
+    }
+    this.nDef = m.counts.deformers;
+    this.nMesh = m.counts.artMeshes;
+    this.meshPts = []; for (let a = 0; a < this.nMesh; a++) this.meshPts.push(new Float32Array(2 * m['artMeshes.vertexCounts'][a]));
+    this.meshOpacity = new Float32Array(this.nMesh); this.meshOrder = new Float32Array(this.nMesh);
+    this.rank = new Int32Array(this.nMesh).map((_, i) => i);
+    const dgo = m['drawOrderGroupObjects.indices'], dgt = m['drawOrderGroupObjects.types'];
+    let r = 0; for (let k = 0; k < dgo.length; k++) if (dgt[k] === 0) this.rank[dgo[k]] = r++;
+  }
+  get(id) { const i = this.index[id]; return i === undefined ? 0 : this.values[i]; }
+  set(id, v) { const i = this.index[id]; if (i !== undefined) this.values[i] = clamp(v, this.min[i], this.max[i]); }
+
+  weights(kb) {
+    if (this._wcache.has(kb)) return this._wcache.get(kb);
+    const m = this.m;
+    const b = m['keyformBindings.parameterBindingIndexSourcesBeginIndices'][kb];
+    const c = m['keyformBindings.parameterBindingIndexSourcesCounts'][kb];
+    let res = [[0, 1]], stride = 1;
+    for (let q = 0; q < c; q++) {
+      const pb = m['keyformBindingIndices.indices'][b + q];
+      const kb0 = m['parameterBindings.keysSourcesBeginIndices'][pb], kc = m['parameterBindings.keysSourcesCounts'][pb];
+      const keys = m['keys.values'].subarray(kb0, kb0 + kc);
+      const v = this.values[this.pbParam[pb]];
+      let segs;
+      if (kc === 1 || v <= keys[0]) segs = [[0, 1]];
+      else if (v >= keys[kc - 1]) segs = [[kc - 1, 1]];
+      else {
+        let j = 0; while (j < kc - 2 && v >= keys[j + 1]) j++;
+        const t = (v - keys[j]) / (keys[j + 1] - keys[j]);
+        segs = [[j, 1 - t], [j + 1, t]];
+      }
+      const nr = [];
+      for (const [o, w] of res) for (const [j, wj] of segs) if (w * wj > 0) nr.push([o + j * stride, w * wj]);
+      res = nr; stride *= kc;
+    }
+    this._wcache.set(kb, res);
+    return res;
+  }
+  blendScalar(kb, begin, arr) { let s = 0; for (const [o, w] of this.weights(kb)) s += arr[begin + o] * w; return s; }
+  blendPos(kb, begin, starts, n2, out) {
+    const kp = this.m['keyformPositions.xys'];
+    out.fill(0);
+    for (const [o, w] of this.weights(kb)) {
+      const s = starts[begin + o];
+      for (let k = 0; k < n2; k++) out[k] += kp[s + k] * w;
+    }
+    return out;
+  }
+
+  evaluate() {
+    const m = this.m;
+    this._wcache = new Map();
+    this.dstate = new Array(this.nDef).fill(null);
+    this.dopac = new Float32Array(this.nDef);
+    for (let i = 0; i < this.nDef; i++) this.evalDef(i);
+    for (let a = 0; a < this.nMesh; a++) {
+      const kb = m['artMeshes.keyformBindingSourcesIndices'][a], beg = m['artMeshes.keyformSourcesBeginIndices'][a];
+      const pts = this.blendPos(kb, beg, m['artMeshKeyforms.keyformPositionSourcesBeginIndices'], this.meshPts[a].length, this.meshPts[a]);
+      let op = this.blendScalar(kb, beg, m['artMeshKeyforms.opacities']);
+      this.meshOrder[a] = this.blendScalar(kb, beg, m['artMeshKeyforms.drawOrders']);
+      const pd = m['artMeshes.parentDeformerIndices'][a];
+      if (pd >= 0) { this.transform(pd, pts); op *= this.dopac[pd]; }
+      this.meshOpacity[a] = op;
+    }
+  }
+  evalDef(i) {
+    if (this.dstate[i]) return;
+    const m = this.m, p = m['deformers.parentDeformerIndices'][i];
+    if (p >= 0) this.evalDef(p);
+    const kb = m['deformers.keyformBindingSourcesIndices'][i], s = m['deformers.specificSourcesIndices'][i];
+    let op;
+    if (m['deformers.types'][i] === 0) {
+      const beg = m['warpDeformers.keyformSourcesBeginIndices'][s], n = m['warpDeformers.vertexCounts'][s];
+      const grid = this.blendPos(kb, beg, m['warpDeformerKeyforms.keyformPositionSourcesBeginIndices'], 2 * n, new Float32Array(2 * n));
+      op = this.blendScalar(kb, beg, m['warpDeformerKeyforms.opacities']);
+      if (p >= 0) this.transform(p, grid);
+      this.dstate[i] = { warp: true, grid, rows: m['warpDeformers.rows'][s], cols: m['warpDeformers.columns'][s] };
+    } else {
+      const beg = m['rotationDeformers.keyformSourcesBeginIndices'][s];
+      const K = (n) => this.blendScalar(kb, beg, m['rotationDeformerKeyforms.' + n]);
+      let ang = K('angles') + m['rotationDeformers.baseAngles'][s];
+      const o = new Float32Array([K('originX'), K('originY')]);
+      const sc = K('scales'); op = K('opacities');
+      const underWarp = p >= 0 && this.dstate[p].warp;
+      if (underWarp) {
+        const o0 = Float32Array.from(o), o1 = new Float32Array([o[0], o[1] - 0.01]);
+        this.transform(p, o0); this.transform(p, o1);
+        ang += Math.atan2(o1[0] - o0[0], -(o1[1] - o0[1])) * 180 / Math.PI;
+        o[0] = o0[0]; o[1] = o0[1];
+      }
+      this.dstate[i] = { warp: false, o, ang, sc, rx: m['rotationDeformerKeyforms.isReflectX'][beg], ry: m['rotationDeformerKeyforms.isReflectY'][beg], underWarp };
+    }
+    this.dopac[i] = op * (p >= 0 ? this.dopac[p] : 1);
+  }
+  // in place: deformer i's child space -> root space
+  transform(i, pts) {
+    const st = this.dstate[i];
+    if (st.warp) {
+      const { grid: g, rows, cols } = st, W = cols + 1;
+      for (let k = 0; k < pts.length; k += 2) {
+        const u = pts[k] * cols, v = pts[k + 1] * rows;
+        const ci = clamp(Math.floor(u), 0, cols - 1), ri = clamp(Math.floor(v), 0, rows - 1);
+        const fu = u - ci, fv = v - ri;
+        const i00 = 2 * (ri * W + ci), i01 = i00 + 2, i10 = i00 + 2 * W, i11 = i10 + 2;
+        const a = (1 - fu) * (1 - fv), b = fu * (1 - fv), c = (1 - fu) * fv, d = fu * fv;
+        pts[k] = g[i00] * a + g[i01] * b + g[i10] * c + g[i11] * d;
+        pts[k + 1] = g[i00 + 1] * a + g[i01 + 1] * b + g[i10 + 1] * c + g[i11 + 1] * d;
+      }
+      return pts;
+    }
+    const r = st.ang * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+    for (let k = 0; k < pts.length; k += 2) {
+      let x = pts[k] * st.sc, y = pts[k + 1] * st.sc;
+      if (st.rx) x = -x; if (st.ry) y = -y;
+      pts[k] = x * cs - y * sn + st.o[0];
+      pts[k + 1] = x * sn + y * cs + st.o[1];
+    }
+    const p = this.m['deformers.parentDeformerIndices'][i];
+    if (p >= 0 && !st.underWarp) this.transform(p, pts);
+    return pts;
+  }
+}
+
+// ------------------------------------------------------------------ physics (Cubism-style pendulums)
+class Physics {
+  constructor(json, model) {
+    this.model = model;
+    this.settings = (json.PhysicsSettings || []).map((s) => {
+      const parts = s.Vertices.map((v, i) => ({
+        mobility: v.Mobility, delay: v.Delay, acc: v.Acceleration, radius: v.Radius,
+        pos: [0, 0], last: [0, 0], vel: [0, 0], lastGravity: [0, 1] }));
+      for (let i = 1; i < parts.length; i++) { parts[i].pos = [0, parts[i - 1].pos[1] + parts[i].radius]; parts[i].last = [...parts[i].pos]; }
+      return { s, parts, norm: s.Normalization };
+    });
+  }
+  static normalize(value, pmin, pmax, nmin, nmax, ndef, inverted) {
+    const maxV = Math.max(pmax, pmin), minV = Math.min(pmax, pmin);
+    value = clamp(value, minV, maxV);
+    const minN = Math.min(nmin, nmax), maxN = Math.max(nmin, nmax), midN = ndef;
+    const midV = minV + (maxV - minV) / 2, pv = value - midV;
+    let r = midN;
+    if (pv > 0) { const pl = maxV - midV; if (pl) r = pv * ((maxN - midN) / pl) + midN; }
+    else if (pv < 0) { const pl = minV - midV; if (pl) r = pv * ((minN - midN) / pl) + midN; }
+    return inverted ? r : -r;
+  }
+  static dirToRad(from, to) {
+    let q = Math.atan2(to[1], to[0]) - Math.atan2(from[1], from[0]);
+    while (q < -Math.PI) q += 2 * Math.PI; while (q > Math.PI) q -= 2 * Math.PI;
+    return q;
+  }
+  update(dt) {
+    const M = this.model;
+    dt = Math.min(dt, 1 / 20);
+    for (const st of this.settings) {
+      const { s, parts, norm } = st;
+      let tx = 0, ty = 0, ang = 0;
+      for (const inp of s.Input) {
+        const i = M.index[inp.Source.Id]; if (i === undefined) continue;
+        const w = inp.Weight / 100;
+        const v = M.values[i];
+        if (inp.Type === 'Angle') ang += Physics.normalize(v, M.min[i], M.max[i], norm.Angle.Minimum, norm.Angle.Maximum, norm.Angle.Default, inp.Reflect) * w;
+        else if (inp.Type === 'X') tx += Physics.normalize(v, M.min[i], M.max[i], norm.Position.Minimum, norm.Position.Maximum, norm.Position.Default, inp.Reflect) * w;
+        else ty += Physics.normalize(v, M.min[i], M.max[i], norm.Position.Minimum, norm.Position.Maximum, norm.Position.Default, inp.Reflect) * w;
+      }
+      const ra = -ang * Math.PI / 180;
+      tx = tx * Math.cos(ra) - ty * Math.sin(ra);
+      ty = tx * Math.sin(ra) + ty * Math.cos(ra);
+      // particles
+      parts[0].pos = [tx, ty];
+      const tr = ang * Math.PI / 180;
+      let g = [Math.sin(tr), Math.cos(tr)]; const gl = Math.hypot(g[0], g[1]); g = [g[0] / gl, g[1] / gl];
+      const threshold = 0.001 * norm.Position.Maximum;
+      for (let i = 1; i < parts.length; i++) {
+        const P = parts[i], Q = parts[i - 1];
+        const force = [g[0] * P.acc, g[1] * P.acc];
+        P.last = [...P.pos];
+        const delay = P.delay * dt * 30;
+        let dx = P.pos[0] - Q.pos[0], dy = P.pos[1] - Q.pos[1];
+        const rad = Physics.dirToRad(P.lastGravity, g) / 5;
+        const c = Math.cos(rad), sn = Math.sin(rad);
+        [dx, dy] = [c * dx - sn * dy, sn * dx + c * dy];
+        P.pos = [Q.pos[0] + dx + P.vel[0] * delay + force[0] * delay * delay,
+                 Q.pos[1] + dy + P.vel[1] * delay + force[1] * delay * delay];
+        let nx = P.pos[0] - Q.pos[0], ny = P.pos[1] - Q.pos[1]; const nl = Math.hypot(nx, ny) || 1;
+        P.pos = [Q.pos[0] + nx / nl * P.radius, Q.pos[1] + ny / nl * P.radius];
+        if (Math.abs(P.pos[0]) < threshold) P.pos[0] = 0;
+        if (delay !== 0) P.vel = [(P.pos[0] - P.last[0]) / delay * P.mobility, (P.pos[1] - P.last[1]) / delay * P.mobility];
+        P.lastGravity = g;
+      }
+      // outputs
+      for (const out of s.Output) {
+        const vi = out.VertexIndex; if (vi < 1 || vi >= parts.length) continue;
+        const i = M.index[out.Destination.Id]; if (i === undefined) continue;
+        const t = [parts[vi].pos[0] - parts[vi - 1].pos[0], parts[vi].pos[1] - parts[vi - 1].pos[1]];
+        let val;
+        if (out.Type === 'Angle') {
+          const pg = vi >= 2 ? [parts[vi - 1].pos[0] - parts[vi - 2].pos[0], parts[vi - 1].pos[1] - parts[vi - 2].pos[1]] : [0, 1];
+          val = Physics.dirToRad(pg, t); if (out.Reflect) val = -val;
+        } else { val = out.Type === 'X' ? t[0] : t[1]; if (out.Reflect) val = -val; }
+        val = clamp(val * out.Scale, M.min[i], M.max[i]);
+        const w = out.Weight / 100;
+        M.values[i] = w >= 1 ? val : M.values[i] * (1 - w) + val * w;
+      }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ WebGL renderer
+const canvas = $('#gl');
+const gl = canvas.getContext('webgl', { stencil: true, premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true, antialias: true });
+if (!gl) { status('WebGL is not available in this browser.'); throw new Error('no webgl'); }
+const VS = `attribute vec2 aPos; attribute vec2 aUv; uniform vec4 uView; varying vec2 vUv;
+void main(){ vUv = aUv; gl_Position = vec4((aPos.x - uView.x) * uView.z, -(aPos.y - uView.y) * uView.w, 0.0, 1.0); }`;
+const FS = `precision mediump float; varying vec2 vUv; uniform sampler2D uTex; uniform float uOpacity; uniform float uAlphaTest;
+void main(){ vec4 c = texture2D(uTex, vUv) * uOpacity; if (c.a < uAlphaTest) discard; gl_FragColor = c; }`;
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+const loc = { aPos: gl.getAttribLocation(prog, 'aPos'), aUv: gl.getAttribLocation(prog, 'aUv'), uView: gl.getUniformLocation(prog, 'uView'),
+  uTex: gl.getUniformLocation(prog, 'uTex'), uOpacity: gl.getUniformLocation(prog, 'uOpacity'), uAlphaTest: gl.getUniformLocation(prog, 'uAlphaTest') };
+
+// checkerboard + solid backgrounds are drawn by clearing / a CSS background
+let gpu = null;
+function makeTexture(img) {
+  {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);   // ImageBitmaps arrive premultiplied
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    const pot = (img.width & (img.width - 1)) === 0 && (img.height & (img.height - 1)) === 0;
+    if (pot) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
+    else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+}
+function freeGpu(g, keepTextures) {
+  if (!g) return;
+  for (const m of g.meshes) { gl.deleteBuffer(m.uvBuf); gl.deleteBuffer(m.posBuf); gl.deleteBuffer(m.iBuf); }
+  if (!keepTextures) for (const t of g.textures) gl.deleteTexture(t);
+}
+function uploadModel(model, images, prebuilt) {
+  const m = model.m;
+  const textures = prebuilt || images.map(makeTexture);
+  const meshes = [];
+  for (let a = 0; a < model.nMesh; a++) {
+    const n = m['artMeshes.vertexCounts'][a];
+    const ub = m['artMeshes.uvSourcesBeginIndices'][a];
+    const uv = m['uvs.xys'].slice(ub, ub + 2 * n);
+    const ib = m['artMeshes.positionIndexSourcesBeginIndices'][a], ic = m['artMeshes.positionIndexSourcesCounts'][a];
+    const idx = m['positionIndices.indices'].slice(ib, ib + ic);
+    const uvBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+    const posBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, 8 * n, gl.DYNAMIC_DRAW);
+    const iBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    const mb = m['artMeshes.drawableMaskSourcesBeginIndices'][a], mc = m['artMeshes.drawableMaskSourcesCounts'][a];
+    const masks = []; for (let k = mb; k < mb + mc; k++) masks.push(m['drawableMasks.artMeshSourcesIndices'][k]);
+    meshes.push({ uvBuf, posBuf, iBuf, count: ic, tex: textures[m['artMeshes.textureNos'][a]], flags: m['artMeshes.drawableFlags'][a], masks });
+  }
+  return { textures, meshes };
+}
+
+const view = { cx: 0, cy: 0, zoom: 1 };     // zoom = canvas-units visible across the shorter screen side ^-1
+function drawMesh(model, a, opacity, alphaTest) {
+  const g = gpu.meshes[a];
+  gl.bindBuffer(gl.ARRAY_BUFFER, g.posBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, model.meshPts[a]);
+  gl.vertexAttribPointer(loc.aPos, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, g.uvBuf); gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.iBuf);
+  gl.bindTexture(gl.TEXTURE_2D, g.tex);
+  gl.uniform1f(loc.uOpacity, opacity); gl.uniform1f(loc.uAlphaTest, alphaTest);
+  gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
+}
+function render(model) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h);
+  const bg = background();
+  gl.clearColor(bg[0], bg[1], bg[2], bg[3]); gl.clearStencil(0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+  if (!model || !gpu) return;
+  gl.useProgram(prog);
+  gl.enableVertexAttribArray(loc.aPos); gl.enableVertexAttribArray(loc.aUv);
+  const s = Math.min(w, h);
+  gl.uniform4f(loc.uView, view.cx, view.cy, 2 * view.zoom * s / w, 2 * view.zoom * s / h);
+  gl.uniform1i(loc.uTex, 0); gl.activeTexture(gl.TEXTURE0);
+  gl.enable(gl.BLEND);
+  const order = [...Array(model.nMesh).keys()].sort((a, b) => (model.meshOrder[a] - model.meshOrder[b]) || (model.rank[a] - model.rank[b]));
+  for (const a of order) {
+    const op = model.meshOpacity[a];
+    if (op <= 0.001) continue;
+    const g = gpu.meshes[a];
+    if (g.masks.length) {
+      gl.enable(gl.STENCIL_TEST);
+      gl.clear(gl.STENCIL_BUFFER_BIT);
+      gl.colorMask(false, false, false, false);
+      gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      for (const k of g.masks) drawMesh(model, k, 1, 0.5);
+      gl.colorMask(true, true, true, true);
+      gl.stencilFunc((g.flags & 8) ? gl.NOTEQUAL : gl.EQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    }
+    const blend = g.flags & 3;
+    if (blend === 1) gl.blendFunc(gl.ONE, gl.ONE);
+    else if (blend === 2) gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    drawMesh(model, a, op, 0.0);
+    if (g.masks.length) gl.disable(gl.STENCIL_TEST);
+  }
+}
+function background() {
+  if (document.body.classList.contains('editing')) return [0, 0, 0, 0];
+  const mode = $('#bgMode').value;
+  if (mode === 'green') return [0, 1, 0, 1];
+  if (mode === 'magenta') return [1, 0, 1, 1];
+  if (mode === 'checker') return [0, 0, 0, 0];
+  const c = $('#bgColor').value; return [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255, 1];
+}
+$('#bgMode').onchange = () => {
+  $('#stage').style.background = $('#bgMode').value === 'checker' ? 'repeating-conic-gradient(#555 0 25%, #777 0 50%) 0 0 / 24px 24px' : '';
+  save();
+};
+
+// ------------------------------------------------------------------ loading
+let model = null, physics = null, expressions = [], cdi = null, modelJson = null;
+let liveTextures = false;       // true while the GPU textures belong to the rig editor (not freed on rebuild)
+// the rig editor hands over a freshly built rig: swap it in, keeping parameters, physics and expressions running
+function installLive(res, textures) {
+  const M = new Model(res.moc);
+  if (model && model.ids.join() === M.ids.join()) M.values.set(model.values);
+  freeGpu(gpu, true);
+  liveTextures = true;
+  gpu = uploadModel(M, null, textures);
+  const first = !model || !physics || model.ids.join() !== M.ids.join();
+  model = M; modelJson = null;
+  if (physics && !first) physics.model = M; else physics = new Physics(res.physics, M);
+  cdi = res.cdi;
+  const prev = Object.fromEntries(expressions.map((e) => [e.name, e]));
+  expressions = Object.entries(res.expressions).map(([name, data]) => ({ name, data, w: prev[name] ? prev[name].w : 0, on: prev[name] ? prev[name].on : false }));
+  model.evaluate();
+  if (first || !document.querySelector('#exprs button')) buildUI();
+  else expressions.forEach((e, k) => { e.btn = document.querySelectorAll('#exprs button')[k]; });
+  $('#modelInfo').textContent = `Live rig from the editor: ${M.nMesh} art meshes, ${M.nDef} deformers, ${M.nParams} parameters`;
+}
+const fileMap = new Map();           // for folder picks: relative path -> File
+async function readRef(base, name, kind) {
+  if (base === null) {
+    const want = name.replace(/\\/g, '/').toLowerCase();
+    for (const [p, f] of fileMap) if (p.toLowerCase().endsWith('/' + want) || p.toLowerCase() === want) return kind === 'blob' ? f : (kind === 'json' ? JSON.parse(await f.text()) : f.arrayBuffer());
+    throw new Error('Missing file: ' + name);
+  }
+  const r = await fetch(base + name); if (!r.ok) throw new Error('Could not load ' + base + name);
+  return kind === 'blob' ? r.blob() : kind === 'json' ? r.json() : r.arrayBuffer();
+}
+async function loadModel(base, jsonName) {
+  status('Loading model...');
+  const mj = await readRef(base, jsonName, 'json');
+  const refs = mj.FileReferences;
+  const moc = parseMoc(await readRef(base, refs.Moc, 'buf'));
+  const images = [];
+  for (const t of refs.Textures) images.push(await createImageBitmap(await readRef(base, t, 'blob'), { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' }));
+  const M = new Model(moc);
+  freeGpu(gpu, liveTextures);
+  liveTextures = false;
+  gpu = uploadModel(M, images);
+  model = M; modelJson = mj;
+  physics = refs.Physics ? new Physics(await readRef(base, refs.Physics, 'json'), M) : null;
+  cdi = refs.DisplayInfo ? await readRef(base, refs.DisplayInfo, 'json').catch(() => null) : null;
+  expressions = [];
+  for (const e of refs.Expressions || []) expressions.push({ name: e.Name, data: await readRef(base, e.File, 'json'), w: 0, on: false });
+  model.evaluate();
+  buildUI();
+  frame('upper');
+  const name = jsonName.split('/').pop().replace('.model3.json', '');
+  $('#modelInfo').textContent = `${name}: ${M.nMesh} art meshes, ${M.nDef} deformers, ${M.nParams} parameters, ${images.length} textures` + (physics ? `, ${physics.settings.length} physics groups` : '');
+  status('Model loaded. ' + (tracking.on ? 'Tracking.' : 'Idle (start the webcam to track your face).'));
+  window.dispatchEvent(new Event('model-ready'));
+}
+$('#btnOpen').onclick = () => $('#folder').click();
+$('#folder').onchange = async (e) => { await openFiles([...e.target.files].map((f) => [f.webkitRelativePath || f.name, f])); };
+async function openFiles(list) {
+  fileMap.clear(); for (const [p, f] of list) fileMap.set(p.replace(/\\/g, '/'), f);
+  const mj = [...fileMap.keys()].find((p) => p.toLowerCase().endsWith('.model3.json'));
+  if (!mj) { toast('No .model3.json found in that folder'); return; }
+  const dir = mj.includes('/') ? mj.slice(0, mj.lastIndexOf('/') + 1) : '';
+  const remap = new Map(); for (const [p, f] of fileMap) if (p.startsWith(dir)) remap.set(p.slice(dir.length), f);
+  fileMap.clear(); for (const [p, f] of remap) fileMap.set(p, f);
+  try { await loadModel(null, mj.slice(dir.length)); } catch (err) { console.error(err); status('Load failed: ' + err.message); }
+}
+// drag and drop a folder
+addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('dragging'); });
+addEventListener('dragleave', (e) => { if (e.target === $('#drop')) document.body.classList.remove('dragging'); });
+addEventListener('drop', async (e) => {
+  e.preventDefault(); document.body.classList.remove('dragging');
+  const out = [];
+  const walk = (entry, path) => new Promise((res) => {
+    if (entry.isFile) entry.file((f) => { out.push([path + f.name, f]); res(); });
+    else entry.createReader().readEntries(async (ents) => { for (const en of ents) await walk(en, path + entry.name + '/'); res(); });
+  });
+  for (const it of e.dataTransfer.items) { const en = it.webkitGetAsEntry && it.webkitGetAsEntry(); if (en) await walk(en, ''); }
+  if (out.length) openFiles(out);
+});
+
+// ------------------------------------------------------------------ UI: parameters, expressions, framing
+const pinned = new Map();     // param id -> value held by the user
+function paramName(id) { const p = cdi && cdi.Parameters && cdi.Parameters.find((x) => x.Id === id); return p ? p.Name : id.replace(/^Param/, ''); }
+function buildUI() {
+  const box = $('#params'); box.innerHTML = '';
+  model.ids.forEach((id, i) => {
+    const row = document.createElement('div'); row.className = 'param';
+    row.innerHTML = `<span class="name" title="${id}">${paramName(id)}</span><input type="range" min="${model.min[i]}" max="${model.max[i]}" step="${(model.max[i] - model.min[i]) / 200}"><span class="val"></span><span class="pin" title="Hold this value"></span>`;
+    const [_, rng, val, pin] = row.children;
+    rng.value = model.values[i];
+    rng.oninput = () => { pinned.set(id, +rng.value); pin.classList.add('on'); };
+    pin.onclick = () => { if (pinned.has(id)) { pinned.delete(id); pin.classList.remove('on'); } else { pinned.set(id, +rng.value); pin.classList.add('on'); } };
+    row._update = () => { if (document.activeElement !== rng) rng.value = model.values[i]; val.textContent = model.values[i].toFixed(2); };
+    box.appendChild(row);
+  });
+  const ex = $('#exprs'); ex.innerHTML = '';
+  expressions.forEach((e, k) => {
+    const b = document.createElement('button'); b.textContent = `${k + 1}. ${e.name}`;
+    b.onclick = () => toggleExpr(k); e.btn = b; ex.appendChild(b);
+  });
+  if (!expressions.length) ex.innerHTML = '<span class="hint">This model has no expressions.</span>';
+  if (window.DT_redrawRules) window.DT_redrawRules();
+}
+$('#btnUnpin').onclick = () => { pinned.clear(); document.querySelectorAll('.pin.on').forEach((p) => p.classList.remove('on')); };
+function toggleExpr(k) {
+  expressions.forEach((e, j) => { e.on = j === k ? !e.on : false; if (e.btn) e.btn.classList.toggle('on', e.on); });
+}
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key >= '1' && e.key <= '9') { const k = +e.key - 1; if (k < expressions.length) toggleExpr(k); }
+  if (e.key === '0') toggleExpr(-1);
+  if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide-ui');
+});
+function frame(which) {
+  if (!model) return;
+  const c = model.m.canvas, H = c.height / c.ppu, Wd = c.width / c.ppu;
+  // body bounds from the rendered meshes
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  model.meshPts.forEach((p, a) => { if (model.meshOpacity[a] < 0.01) return; for (let k = 0; k < p.length; k += 2) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); y0 = Math.min(y0, p[k + 1]); y1 = Math.max(y1, p[k + 1]); } });
+  const bh = y1 - y0;
+  let top = y0, span = bh;
+  if (which === 'upper') span = bh * 0.42;
+  if (which === 'face') span = bh * 0.2;
+  view.cx = (x0 + x1) / 2; view.cy = top + span / 2 - (which === 'full' ? 0 : span * 0.02);
+  view.zoom = 1 / (span * 1.08);
+}
+document.querySelectorAll('[data-frame]').forEach((b) => b.onclick = () => frame(b.dataset.frame));
+// pan / zoom
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag) return; const s = Math.min(canvas.clientWidth, canvas.clientHeight) * view.zoom;
+  view.cx = drag.cx - (e.clientX - drag.x) / s; view.cy = drag.cy - (e.clientY - drag.y) / s;
+});
+canvas.addEventListener('pointerup', () => { drag = null; });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoom *= Math.exp(-e.deltaY * 0.0015); }, { passive: false });
+canvas.addEventListener('dblclick', () => frame('upper'));
+
+// ------------------------------------------------------------------ face tracking (MediaPipe Face Landmarker)
+const tracking = { on: false, landmarker: null, video: $('#cam'), last: null, neutral: null, lastTs: -1, raw: {}, fps: 0 };
+const MP_LOCAL = './vendor/mediapipe/';
+const MP_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
+async function loadLandmarker() {
+  const local = location.protocol.startsWith('http');
+  let vision, base, modelPath;
+  if (local) {
+    try { vision = await import(MP_LOCAL + 'vision_bundle.mjs'); base = MP_LOCAL + 'wasm'; modelPath = MP_LOCAL + 'face_landmarker.task'; }
+    catch (e) { console.warn('local MediaPipe failed, trying CDN', e); }
+  }
+  if (!vision) {
+    vision = await import(MP_CDN + 'vision_bundle.mjs'); base = MP_CDN + 'wasm';
+    modelPath = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+  }
+  const fs = await vision.FilesetResolver.forVisionTasks(base);
+  const opts = (delegate) => ({ baseOptions: { modelAssetPath: modelPath, delegate }, runningMode: 'VIDEO', numFaces: 1,
+    outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
+  try { return await vision.FaceLandmarker.createFromOptions(fs, opts('GPU')); }
+  catch (e) { console.warn('GPU delegate failed, using CPU', e); return vision.FaceLandmarker.createFromOptions(fs, opts('CPU')); }
+}
+async function loadPose() {
+  const local = location.protocol.startsWith('http');
+  let vision, base, modelPath;
+  if (local) {
+    try { vision = await import(MP_LOCAL + 'vision_bundle.mjs'); base = MP_LOCAL + 'wasm'; modelPath = MP_LOCAL + 'pose_landmarker_lite.task'; }
+    catch (e) { console.warn('local MediaPipe failed, trying CDN', e); }
+  }
+  if (!vision) {
+    vision = await import(MP_CDN + 'vision_bundle.mjs'); base = MP_CDN + 'wasm';
+    modelPath = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+  }
+  const fs = await vision.FilesetResolver.forVisionTasks(base);
+  const opts = (delegate) => ({ baseOptions: { modelAssetPath: modelPath, delegate }, runningMode: 'VIDEO', numPoses: 1 });
+  try { return await vision.PoseLandmarker.createFromOptions(fs, opts('GPU')); }
+  catch (e) { console.warn('GPU delegate failed, using CPU', e); return vision.PoseLandmarker.createFromOptions(fs, opts('CPU')); }
+}
+async function listCams() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+    const sel = $('#camSel'); const cur = sel.value; sel.innerHTML = '';
+    devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `Camera ${i + 1}`; sel.appendChild(o); });
+    if (cur) sel.value = cur;
+  } catch (e) { /* no permission yet */ }
+}
+async function startCam() {
+  if (tracking.on) { stopCam(); return; }
+  try {
+    status('Starting webcam...');
+    const id = $('#camSel').value;
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, width: 640, height: 480, frameRate: 30 }, audio: false });
+    tracking.video.srcObject = stream; await tracking.video.play();
+    await listCams();
+    if (!tracking.landmarker) { status('Loading face tracker (first time takes a few seconds)...'); tracking.landmarker = await loadLandmarker(); }
+    if ($('#camBody').checked && !tracking.pose) { status('Loading body tracker...'); tracking.pose = await loadPose(); }
+    tracking.on = true; tracking.neutral = null; $('#btnCam').classList.add('on'); $('#btnCam').textContent = 'Stop webcam';
+    status('Tracking. Look straight ahead and press Center to calibrate.');
+  } catch (e) { console.error(e); status('Webcam/tracker failed: ' + e.message); }
+}
+function stopCam() {
+  tracking.on = false; const s = tracking.video.srcObject; if (s) s.getTracks().forEach((t) => t.stop());
+  tracking.video.srcObject = null; tracking.last = null; $('#btnCam').classList.remove('on'); $('#btnCam').textContent = 'Start webcam';
+  status('Webcam stopped. Idle motion.');
+}
+$('#btnCam').onclick = startCam;
+$('#camSel').onchange = () => { if (tracking.on) { stopCam(); startCam(); } };
+$('#btnShowCam').onclick = () => { document.body.classList.toggle('show-cam'); $('#btnShowCam').classList.toggle('on'); };
+$('#btnCalib').onclick = () => { const n = HUB.calibrate(); toast(n ? 'Centered ' + n + (n > 1 ? ' trackers' : ' tracker') : 'No tracker is running yet'); };
+$('#camBody').onchange = async () => { if ($('#camBody').checked && tracking.on && !tracking.pose) { status('Loading body tracker...'); tracking.pose = await loadPose(); status('Tracking face and body.'); } };
+listCams();
+
+function readFace(nowMs) {
+  const v = tracking.video;
+  if (!tracking.on || !tracking.landmarker || v.readyState < 2) return null;
+  if (v.currentTime === tracking.lastTs) return tracking.last;
+  tracking.lastTs = v.currentTime;
+  if ($('#camBody').checked && tracking.pose) {           // body runs on its own (works with the face out of frame)
+    const pr = tracking.pose.detectForVideo(v, nowMs);
+    const lm2 = pr.landmarks && pr.landmarks[0], wl = pr.worldLandmarks && pr.worldLandmarks[0];
+    if (lm2) HUB.put('webcam', { body: poseToBody(lm2, wl, v.videoWidth / v.videoHeight) });
+  }
+  const res = tracking.landmarker.detectForVideo(v, nowMs + 1);
+  if (!res.faceLandmarks || !res.faceLandmarks.length) { tracking.last = null; return null; }
+  const bs = {}; (res.faceBlendshapes[0]?.categories || []).forEach((c) => { bs[c.categoryName] = c.score; });
+  const d = res.facialTransformationMatrixes[0].data;   // column-major 4x4
+  const r = (i, j) => d[j * 4 + i];
+  const yaw = Math.atan2(r(0, 2), r(2, 2)) * 180 / Math.PI;
+  const pitch = Math.asin(clamp(-r(1, 2), -1, 1)) * 180 / Math.PI;
+  const roll = Math.atan2(r(1, 0), r(1, 1)) * 180 / Math.PI;
+  const lm = res.faceLandmarks[0];
+  const nose = lm[1];
+  tracking.raw = { yaw, pitch, roll, x: nose.x, y: nose.y };
+  tracking.last = { bs, ...tracking.raw, lm };
+  HUB.put('webcam', { face: tracking.last });
+  return tracking.last;
+}
+// ------------------------------------------------------------------ tracker hub: every source feeds frames in; the
+// user picks (or Auto picks) which source drives the face and which drives the body
+const TRACKERS = { webcam: 'Webcam', vtsphone: 'VTube Studio phone app', ifm: 'iFacialMocap', vmc: 'VMC protocol', osf: 'OpenSeeFace' };
+const FACE_PRIORITY = ['vtsphone', 'ifm', 'osf', 'vmc', 'webcam'], BODY_PRIORITY = ['vmc', 'webcam'];
+const HUB = {
+  src: {},                      // id -> { face, body, tf, tb, nf (face neutral), nb (body neutral), n (packets) }
+  put(id, fr) {
+    const S = this.src[id] || (this.src[id] = { n: 0 });
+    const t = performance.now();
+    if (fr.face) { S.face = fr.face; S.tf = t; }
+    if (fr.body) { S.body = fr.body; S.tb = t; }
+    S.n++;
+  },
+  fresh(id, kind) { const S = this.src[id]; return S && S[kind] && performance.now() - S[kind === 'face' ? 'tf' : 'tb'] < 700; },
+  pick(kind) {
+    const sel = $(kind === 'face' ? '#faceFrom' : '#bodyFrom').value;
+    if (sel === 'off') return null;
+    const ids = sel === 'auto' ? (kind === 'face' ? FACE_PRIORITY : BODY_PRIORITY) : [sel];
+    for (const id of ids) if (this.fresh(id, kind)) return { id, data: this.src[id][kind], n: this.src[id][kind === 'face' ? 'nf' : 'nb'] };
+    return null;
+  },
+  calibrate() {
+    let n = 0;
+    for (const [id, S] of Object.entries(this.src)) {
+      if (this.fresh(id, 'face')) { const f = S.face; S.nf = { yaw: f.yaw, pitch: f.pitch, roll: f.roll, x: f.x, y: f.y }; n++; }
+      if (this.fresh(id, 'body')) {
+        const b = S.body; S.nb = { torso: { ...b.torso }, lean: b.lean || 0, arms: JSON.parse(JSON.stringify(b.arms)) };
+        if (!this.fresh(id, 'face')) n++;
+      }
+    }
+    return n;
+  },
+};
+const wrap180 = (a) => ((a + 540) % 360) - 180;
+function bodyToParams(b, n, out) {
+  const mir = $('#mirror').checked ? 1 : -1, fz = $('#flipZ').checked ? -1 : 1, fx = $('#flipX').checked ? -1 : 1;
+  const t0 = (n && n.torso) || { yaw: 0, pitch: 0, roll: 0 };
+  out.ParamBodyAngleX = clamp(-wrap180(b.torso.yaw - t0.yaw) * 0.6 * mir * fx, -10, 10);
+  out.ParamBodyAngleY = clamp(wrap180(b.torso.pitch - t0.pitch) * 0.4, -10, 10);
+  const lean0 = (n && n.lean) || 0, tilt = b.lean !== undefined ? (wrap180(b.torso.roll - t0.roll) + (b.lean - lean0)) / 2 : wrap180(b.torso.roll - t0.roll);
+  out.ParamBodyAngleZ = clamp(-tilt * 0.6 * mir * fz, -10, 10);
+  const k = +$('#sensArm').value;
+  for (const side of ['L', 'R']) {
+    const a = b.arms[side]; if (!a) continue;
+    const a0 = (n && n.arms && n.arms[side]) || { up: 0, low: 0 };
+    // in a mirror your left arm is on the screen's left, which is the model's right (R) arm
+    const rig = (side === 'L') === (mir > 0) ? 'R' : 'L';
+    out['ParamArm' + rig + 'A'] = clamp((a.up - a0.up) * k / 3, -10, 10);
+    out['ParamArm' + rig + 'B'] = clamp((a.low - a0.low) * k / 4, -10, 10);
+  }
+}
+const CAL = {};                     // per tracker: learned open/closed ranges for this user
+function faceToParams(f, out, n, srcId = 'webcam', dt = 1 / 30) {
+  n = n || { yaw: f.yaw0 ?? 0, pitch: 0, roll: 0, x: f.x0 ?? 0.5, y: 0.5 };
+  const cal = CAL[srcId] || (CAL[srcId] = makeCalib());
+  const k = +$('#sensHead').value, mir = $('#mirror').checked ? 1 : -1;
+  const fx = $('#flipX').checked ? -1 : 1, fy = $('#flipY').checked ? -1 : 1, fz = $('#flipZ').checked ? -1 : 1;
+  const ax = -wrap180(f.yaw - n.yaw) * k * mir * fx;
+  const ay = wrap180(f.pitch - n.pitch) * k * fy;
+  const az = -wrap180(f.roll - n.roll) * k * mir * fz;
+  out.ParamAngleX = ax; out.ParamAngleY = ay; out.ParamAngleZ = az;
+  out.ParamBodyAngleX = ax * 0.3 + (f.x - n.x) * -40 * mir;
+  out.ParamBodyAngleY = ay * 0.2;
+  out.ParamBodyAngleZ = az * 0.3;
+  const b = f.bs || {}, g = (s) => b[s] || 0;
+  const geo = faceGeometry(f.lm);
+  // eyes: blendshape and lid geometry, each auto-calibrated to this user; the far eye is unreliable when the head is
+  // turned, so the visible eye then drives both (Kalidokit)
+  let oL = eyeOpen('Left', b, geo, cal, dt), oR = eyeOpen('Right', b, geo, cal, dt);
+  if (geo) {
+    const wr = geo.eyeWidthLeft / geo.eyeWidthRight;
+    if (wr < 0.65) oL = oR; else if (wr > 1 / 0.65) oR = oL;
+  }
+  const st = stabilizeBlink(oL, oR);
+  // mirror: your left eye drives the eye on the same side of the screen
+  out.ParamEyeLOpen = mir > 0 ? st.l : st.r; out.ParamEyeROpen = mir > 0 ? st.r : st.l;
+  // gaze: blendshapes blended with the iris position inside the eye (positive X = looking to your own left)
+  let gx = (g('eyeLookInLeft') - g('eyeLookOutLeft')) + (g('eyeLookOutRight') - g('eyeLookInRight'));
+  let gy = g('eyeLookUpLeft') + g('eyeLookUpRight') - g('eyeLookDownLeft') - g('eyeLookDownRight');
+  if (geo) {
+    const px = -(geo.pupilXLeft + geo.pupilXRight) / 2, py = -(geo.pupilYLeft + geo.pupilYRight) / 2;
+    gx = gx * 0.5 + px * 1.6; gy = gy * 0.5 + py * 0.8;
+  }
+  out.ParamEyeBallX = clamp(gx * 1.2 * mir, -1, 1);
+  out.ParamEyeBallY = clamp(gy * 0.9, -1, 1);
+  out.ParamMouthOpenY = clamp(mouthOpen(b, geo, cal, dt) * +$('#sensMouth').value * 0.75, 0, 1);
+  out.ParamMouthForm = clamp((g('mouthSmileLeft') + g('mouthSmileRight')) * 1.1 - (g('mouthFrownLeft') + g('mouthFrownRight')) * 1.5 - 0.1, -1, 1);
+  const L = mir > 0 ? 'Left' : 'Right', R = mir > 0 ? 'Right' : 'Left';
+  const brow = (s) => clamp(g('browOuterUp' + s) * 1.6 + g('browInnerUp') * 0.8 - g('browDown' + s) * 2.0, -1, 1);
+  out.ParamBrowLY = brow(L); out.ParamBrowRY = brow(R);
+}
+
+// ------------------------------------------------------------------ network trackers (desktop app only)
+(function setupTrackerUI() {
+  const fill = (sel, ids) => { $(sel).innerHTML = '<option value="auto">Auto (best available)</option>' + ids.map((id) => `<option value="${id}">${TRACKERS[id]}</option>`).join('') + '<option value="off">Off</option>'; };
+  fill('#faceFrom', FACE_PRIORITY); fill('#bodyFrom', BODY_PRIORITY);
+  const B = window.trackerBridge;
+  if (!B) { $('#netSources').style.display = 'none'; $('#netNote').style.display = 'block'; return; }
+  const saved = JSON.parse(localStorage.getItem('dummytuberTrackers') || '{}');
+  B.onFrame((id, fr) => { if (fr.error) { const st = document.querySelector(`.trk[data-kind="${id}"] .st`); if (st) st.textContent = fr.error; return; } HUB.put(id, fr); });
+  document.querySelectorAll('.trk').forEach((el) => {
+    const kind = el.dataset.kind, ip = el.querySelector('.ip'), port = el.querySelector('.port'), go = el.querySelector('.go'), st = el.querySelector('.st');
+    if (saved[kind]) { if (ip && saved[kind].ip) ip.value = saved[kind].ip; if (port && saved[kind].port) port.value = saved[kind].port; }
+    let on = false;
+    const label = go.textContent;
+    go.onclick = async () => {
+      if (on) { await B.stop(kind); on = false; go.textContent = label; go.classList.remove('on'); st.textContent = ''; return; }
+      const opts = {}; if (ip) { if (!ip.value.trim()) { st.textContent = 'Enter the phone\'s IP address (shown in the phone app).'; return; } opts.ip = ip.value.trim(); }
+      if (port) opts.port = +port.value || undefined;
+      saved[kind] = { ip: ip && ip.value, port: port && port.value }; localStorage.setItem('dummytuberTrackers', JSON.stringify(saved));
+      const r = await B.start(kind, kind, opts);
+      if (!r.ok) { st.textContent = 'Could not start: ' + r.error; return; }
+      on = true; go.textContent = 'Stop'; go.classList.add('on'); st.textContent = 'Waiting for data on port ' + r.port + '...';
+    };
+    setInterval(() => {
+      if (!on) return;
+      const S = HUB.src[kind];
+      st.textContent = S && (HUB.fresh(kind, 'face') || HUB.fresh(kind, 'body')) ? 'Receiving' + (S.face && HUB.fresh(kind, 'face') ? ' face' : '') + (S.body && HUB.fresh(kind, 'body') ? ' body' : '') : st.textContent.startsWith('Receiving') ? 'No data for a moment...' : st.textContent;
+    }, 500);
+  });
+})();
+
+// ------------------------------------------------------------------ mic lip sync
+const mic = { on: false, an: null, buf: null, level: 0 };
+$('#btnMic').onclick = async () => {
+  if (mic.on) { mic.on = false; mic.stream.getTracks().forEach((t) => t.stop()); $('#btnMic').classList.remove('on'); return; }
+  try {
+    mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const ac = new AudioContext(); const src = ac.createMediaStreamSource(mic.stream);
+    mic.an = ac.createAnalyser(); mic.an.fftSize = 1024; src.connect(mic.an); mic.buf = new Float32Array(mic.an.fftSize);
+    mic.on = true; $('#btnMic').classList.add('on');
+  } catch (e) { toast('Microphone unavailable: ' + e.message); }
+};
+function micLevel() {
+  if (!mic.on) return 0;
+  mic.an.getFloatTimeDomainData(mic.buf);
+  let s = 0; for (const v of mic.buf) s += v * v;
+  const rms = Math.sqrt(s / mic.buf.length);
+  const lv = clamp((rms - 0.01) * 12, 0, 1);
+  mic.level = lv > mic.level ? lv : mic.level * 0.82 + lv * 0.18;
+  $('#micLevel').style.width = (mic.level * 100).toFixed(0) + '%';
+  return mic.level;
+}
+
+// ------------------------------------------------------------------ idle motion, blinking, test motions
+const idle = { blinkT: 2, blinkPhase: -1 };
+function idleParams(t, out) {
+  if ($('#idle').checked) {
+    out.ParamAngleX = 9 * Math.sin(t * 0.37) + 4 * Math.sin(t * 0.91 + 1);
+    out.ParamAngleY = 5 * Math.sin(t * 0.29 + 2) + 2 * Math.sin(t * 1.3);
+    out.ParamAngleZ = 6 * Math.sin(t * 0.23 + 0.5);
+    out.ParamBodyAngleX = 3 * Math.sin(t * 0.31 + 0.7);
+    out.ParamBodyAngleZ = 2 * Math.sin(t * 0.21 + 1.4);
+    out.ParamEyeBallX = 0.35 * Math.sin(t * 0.43 + 0.3);
+    out.ParamEyeBallY = 0.15 * Math.sin(t * 0.61);
+  }
+}
+function autoBlink(dt, out) {
+  if (idle.blinkPhase < 0) { idle.blinkT -= dt; if (idle.blinkT <= 0) idle.blinkPhase = 0; return; }
+  idle.blinkPhase += dt;
+  const p = idle.blinkPhase, close = 0.07, hold = 0.04, open = 0.11;
+  let v = 1;
+  if (p < close) v = 1 - p / close; else if (p < close + hold) v = 0; else if (p < close + hold + open) v = (p - close - hold) / open;
+  else { idle.blinkPhase = -1; idle.blinkT = 2 + Math.random() * 4 + (Math.random() < 0.15 ? -1.8 : 0); }
+  out.ParamEyeLOpen = Math.min(out.ParamEyeLOpen ?? 1, v); out.ParamEyeROpen = Math.min(out.ParamEyeROpen ?? 1, v);
+}
+const demo = { name: null, t: 0 };
+const DEMOS = {
+  // each returns params for time t (seconds); duration in .len
+  tour: { len: 24, f(t, o) {
+    const seg = (a, b) => clamp((t - a) / (b - a), 0, 1), ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x);
+    const wave = (a, b, amp, cyc) => (t >= a && t < b) ? amp * Math.sin(2 * Math.PI * cyc * (t - a) / (b - a)) : 0;
+    o.ParamAngleX = wave(0, 4, 30, 1);
+    o.ParamAngleY = wave(4, 7, 25, 1);
+    o.ParamAngleZ = wave(7, 10, 25, 1);
+    o.ParamBodyAngleX = wave(10, 14, 10, 1); o.ParamBodyAngleZ = wave(10, 14, 8, 2);
+    o.ParamEyeBallX = wave(14, 16, 1, 1); o.ParamEyeBallY = wave(14, 16, 0.8, 0.5);
+    o.ParamMouthOpenY = t >= 16 && t < 18 ? Math.abs(Math.sin(t * 9)) : 0;
+    if (t >= 18 && t < 20) { o.ParamExpAngry = ease(seg(18, 18.3)) * (1 - ease(seg(19.7, 20))); }
+    if (t >= 20 && t < 22) { o.ParamExpShock = ease(seg(20, 20.3)) * (1 - ease(seg(21.7, 22))); }
+    if (t >= 22 && t < 24) { o.ParamMouthForm = ease(seg(22, 22.3)) * (1 - ease(seg(23.7, 24))); }
+  } },
+  sway: { len: 10, f(t, o) { o.ParamBodyAngleX = 10 * Math.sin(t * 2.2); o.ParamBodyAngleZ = 7 * Math.sin(t * 1.4 + 1); o.ParamAngleX = 12 * Math.sin(t * 2.2 + 0.4); } },
+  // look left, hold, look right, hold, back to centre: the eyes lead, the head follows, the body follows a little
+  look: { len: 9, f(t, o) {
+    const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(x, 0, 1));
+    const keys = [[0, 0], [0.6, 0], [1.6, -1], [3.2, -1], [4.6, 1], [6.2, 1], [7.4, 0], [9, 0]];
+    const at = (tt) => { for (let i = 1; i < keys.length; i++) if (tt <= keys[i][0]) {
+      const [t0, v0] = keys[i - 1], [t1, v1] = keys[i]; return v0 + (v1 - v0) * ease((tt - t0) / (t1 - t0)); } return 0; };
+    const head = at(t - 0.15), eyes = at(t + 0.15), body = at(t - 0.35);
+    o.ParamEyeBallX = eyes; o.ParamAngleX = 30 * head; o.ParamAngleZ = -4 * head; o.ParamBodyAngleX = 4 * body;
+  } },
+  talk: { len: 8, f(t, o) { o.ParamMouthOpenY = clamp(Math.abs(Math.sin(t * 8.5)) * (0.6 + 0.4 * Math.sin(t * 2.3)), 0, 1); o.ParamAngleX = 8 * Math.sin(t * 0.9); o.ParamAngleY = 4 * Math.sin(t * 1.7); o.ParamMouthForm = 0.3 * Math.sin(t * 0.7); } },
+};
+document.querySelectorAll('[data-demo]').forEach((b) => b.onclick = () => { demo.name = b.dataset.demo === 'stop' ? null : b.dataset.demo; demo.t = 0; });
+
+// ------------------------------------------------------------------ reactions: short motions played ON TOP of tracking
+// (for stream redemptions, Stream Deck buttons...). Each returns offsets for time t; they fade out by .len
+const REACTIONS = {
+  bonk: { len: 1.1, f(t, o) { const k = Math.exp(-t * 4); o.ParamAngleY = -28 * k; o.ParamAngleZ = 12 * k * Math.cos(t * 18); o.ParamEyeLOpenMul = t < 0.35 ? 0.1 : 1; o.ParamEyeROpenMul = t < 0.35 ? 0.1 : 1; o.ParamExpShock = t > 0.3 && t < 0.9 ? 1 : 0; } },
+  nod: { len: 1.3, f(t, o) { o.ParamAngleY = 14 * Math.sin(2 * Math.PI * 2 * t) * Math.exp(-t * 1.2); } },
+  shake: { len: 1.3, f(t, o) { o.ParamAngleX = 22 * Math.sin(2 * Math.PI * 2.5 * t) * Math.exp(-t * 1.2); } },
+  wave: { len: 2.4, f(t, o) { const up = clamp(t / 0.3, 0, 1) * clamp((2.4 - t) / 0.3, 0, 1); o.ParamArmLA = 9 * up; o.ParamArmLB = up * (6 + 4 * Math.sin(2 * Math.PI * 2.2 * t)); o.ParamMouthForm = 0.8 * up; } },
+  laugh: { len: 2.2, f(t, o) { const e = clamp((2.2 - t) / 0.4, 0, 1); o.ParamMouthOpenY = e * (0.35 + 0.35 * Math.abs(Math.sin(t * 11))); o.ParamMouthForm = e; o.ParamAngleY = e * 5 * Math.sin(t * 11); o.ParamEyeLOpenMul = 1 - 0.6 * e; o.ParamEyeROpenMul = 1 - 0.6 * e; } },
+  spin_eyes: { len: 2, f(t, o) { o.ParamEyeBallX = Math.cos(t * 9); o.ParamEyeBallY = Math.sin(t * 9); } },
+};
+const reacting = [];             // { name, t }
+function playReaction(name) { if (!REACTIONS[name]) return false; reacting.push({ name, t: 0 }); return true; }
+function reactionOffsets(dt) {
+  const o = {};
+  for (let i = reacting.length - 1; i >= 0; i--) {
+    const r = reacting[i]; r.t += dt;
+    const R = REACTIONS[r.name]; if (r.t > R.len) { reacting.splice(i, 1); continue; }
+    const one = {}; R.f(r.t, one);
+    for (const [k, v] of Object.entries(one)) o[k] = k.endsWith('Mul') ? (o[k] ?? 1) * v : (o[k] || 0) + v;
+  }
+  return o;
+}
+
+// ------------------------------------------------------------------ actions: one runner for the control API, Stream
+// Deck / OpenDeck buttons and Twitch / Discord rules
+const timers = {};
+function setExpr(name, on) {
+  const e = expressions.find((x) => x.name.toLowerCase() === String(name).toLowerCase());
+  if (!e) return false;
+  e.on = on; if (e.btn) e.btn.classList.toggle('on', on); return true;
+}
+async function runAction(a) {
+  a = a || {};
+  const type = String(a.type || '').toLowerCase();
+  const secs = Math.max(0, Math.min(600, +a.seconds || 0));
+  switch (type) {
+    case '_state': return { ok: true, model: modelJson ? 'CrashDummyVillain' : null, expressions: expressions.map((e) => e.name), active: expressions.filter((e) => e.on).map((e) => e.name),
+      reactions: Object.keys(REACTIONS), motions: Object.keys(DEMOS), params: model ? model.ids : [], backgrounds: ['color', 'green', 'magenta', 'checker'] };
+    case 'expression': {
+      const mode = String(a.mode || (secs ? 'timed' : 'toggle')).toLowerCase();
+      const e = expressions.find((x) => x.name.toLowerCase() === String(a.name).toLowerCase());
+      if (!e) return { ok: false, error: 'No expression called ' + a.name + ' (have: ' + expressions.map((x) => x.name).join(', ') + ')' };
+      const on = mode === 'on' || mode === 'timed' ? true : mode === 'off' ? false : !e.on;
+      if (on) expressions.forEach((x) => { if (x !== e) setExpr(x.name, false); });
+      setExpr(e.name, on);
+      clearTimeout(timers['expr']);
+      if (on && secs) timers['expr'] = setTimeout(() => setExpr(e.name, false), secs * 1000);
+      return { ok: true, message: `${e.name} ${on ? 'on' : 'off'}${on && secs ? ' for ' + secs + ' s' : ''}` };
+    }
+    case 'clear_expressions': expressions.forEach((x) => setExpr(x.name, false)); return { ok: true, message: 'Expressions cleared' };
+    case 'reaction': return playReaction(String(a.name || '').toLowerCase()) ? { ok: true, message: 'Reaction ' + a.name } : { ok: false, error: 'No reaction called ' + a.name + ' (have: ' + Object.keys(REACTIONS).join(', ') + ')' };
+    case 'motion': {
+      const n = String(a.name || '').toLowerCase();
+      if (n === 'stop') { demo.name = null; return { ok: true, message: 'Motion stopped' }; }
+      if (!DEMOS[n]) return { ok: false, error: 'No motion called ' + a.name };
+      demo.name = n; demo.t = 0; return { ok: true, message: 'Motion ' + n };
+    }
+    case 'param': {
+      if (!model || !(a.id in model.index)) return { ok: false, error: 'No parameter ' + a.id };
+      pinned.set(a.id, +a.value);
+      clearTimeout(timers['p:' + a.id]);
+      if (secs) timers['p:' + a.id] = setTimeout(() => pinned.delete(a.id), secs * 1000);
+      return { ok: true, message: `${a.id} = ${a.value}${secs ? ' for ' + secs + ' s' : ''}` };
+    }
+    case 'unpin': pinned.clear(); document.querySelectorAll('.pin.on').forEach((p) => p.classList.remove('on')); return { ok: true, message: 'Unpinned' };
+    case 'center': { const n = HUB.calibrate(); return { ok: n > 0, message: n ? 'Centered' : 'No tracker running' }; }
+    case 'background': { const m = String(a.mode || 'color'); $('#bgMode').value = m; $('#bgMode').onchange(); return { ok: true, message: 'Background ' + m }; }
+    case 'toggle_ui': document.body.classList.toggle('hide-ui'); return { ok: true, message: 'Panel toggled' };
+    case 'snapshot': return { ok: true, png: snapshotPng() };
+    case 'discord_post': {
+      if (!window.integBridge) return { ok: false, error: 'Discord needs the desktop app' };
+      return window.integBridge.discordPost(String(a.text || ''), a.snapshot ? snapshotPng() : null);
+    }
+    case 'rule': return window.DT_runRule ? window.DT_runRule(a.id || a.name) : { ok: false, error: 'No rules' };
+    default: return { ok: false, error: 'Unknown action type: ' + (a.type || '(none)') };
+  }
+}
+function snapshotPng() { render(model); return canvas.toDataURL('image/png').split(',')[1]; }
+window.DT_runAction = runAction;
+window.DT_reactions = () => Object.keys(REACTIONS);
+if (window.integBridge) window.integBridge.onRun((a) => runAction(a));
+// ------------------------------------------------------------------ stream integrations: rules and panel
+document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playReaction(b.dataset.react));
+(function setupIntegrations() {
+  const B = window.integBridge;
+  const KINDS = {   // what can trigger a rule; `match` is what the text box compares against
+    'twitch:redemption': ['Twitch channel-point redemption', 'Reward name'],
+    'twitch:chat': ['Twitch chat command', 'Command, e.g. !wave'],
+    'twitch:follow': ['Twitch follow', ''],
+    'twitch:sub': ['Twitch sub', ''],
+    'twitch:giftsub': ['Twitch gift subs', ''],
+    'twitch:cheer': ['Twitch cheer (bits)', ''],
+    'twitch:raid': ['Twitch raid', ''],
+    'discord:command': ['Discord command', 'Command, e.g. !bonk'],
+  };
+  const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts' };
+  const ACTS = {   // action type -> fields shown in the editor
+    reaction: ['Reaction', 'name'], expression: ['Expression', 'name', 'seconds'], clear_expressions: ['Clear expressions'],
+    motion: ['Test motion', 'name'], param: ['Set parameter', 'id', 'value', 'seconds'], center: ['Center tracking'],
+    background: ['Background', 'mode'], discord_post: ['Post to Discord', 'text', 'snapshot'],
+  };
+  const EXAMPLES = [
+    { on: true, name: 'Bonk redemption', trig: 'twitch:redemption', match: 'Bonk', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] },
+    { on: true, name: 'Wave in chat', trig: 'twitch:chat', match: '!wave', cooldown: 10, actions: [{ type: 'reaction', name: 'wave' }] },
+    { on: true, name: 'Thank followers', trig: 'twitch:follow', cooldown: 3, actions: [{ type: 'reaction', name: 'nod' }] },
+    { on: true, name: 'Sub hype', trig: 'twitch:sub', cooldown: 3, actions: [{ type: 'reaction', name: 'laugh' }] },
+    { on: true, name: 'Big cheer', trig: 'twitch:cheer', min: 100, cooldown: 5, actions: [{ type: 'expression', name: 'Shocked', seconds: 4 }, { type: 'reaction', name: 'laugh' }] },
+    { on: true, name: 'Raid!', trig: 'twitch:raid', cooldown: 10, actions: [{ type: 'expression', name: 'Shocked', seconds: 5 }, { type: 'reaction', name: 'shake' }] },
+    { on: true, name: 'Discord bonk', trig: 'discord:command', match: '!bonk', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] },
+    { on: false, name: 'Raid shout-out on Discord', trig: 'twitch:raid', cooldown: 60, actions: [{ type: 'discord_post', text: '{user} just raided with {amount} viewers!', snapshot: true }] },
+  ];
+  let rules = JSON.parse(localStorage.getItem('dummytuberRules') || 'null') || JSON.parse(JSON.stringify(EXAMPLES));
+  const saveRules = () => localStorage.setItem('dummytuberRules', JSON.stringify(rules));
+  const lastRun = new Map();
+  const log = (line) => { const el = $('#evLog'); const t = new Date().toLocaleTimeString(); el.textContent = (t + '  ' + line + '\n' + el.textContent).split('\n').slice(0, 40).join('\n'); };
+  const fill = (txt, ev) => String(txt || '').replace(/\{(user|input|amount|reward)\}/g, (_m, k) => (k === 'reward' ? ev.match : ev[k]) ?? '');
+  async function fire(rule, ev) {
+    lastRun.set(rule, performance.now());
+    for (const a of rule.actions) {
+      const act = Object.assign({}, a); if (act.text) act.text = fill(act.text, ev);
+      const r = await runAction(act);
+      log(`  ${rule.name || 'rule'}: ${r.ok ? (r.message || act.type) : 'failed: ' + r.error}`);
+    }
+  }
+  function matches(rule, ev) {
+    if (!rule.on || rule.trig !== ev.src + ':' + ev.kind) return false;
+    if (rule.match && KINDS[rule.trig][1]) {
+      const want = rule.match.trim().toLowerCase(), got = String(ev.match || '').trim().toLowerCase();
+      if (want !== got) return false;
+    }
+    if (rule.min && !(+ev.amount >= +rule.min)) return false;
+    const last = lastRun.get(rule); if (last && performance.now() - last < (rule.cooldown || 0) * 1000) { log(`  ${rule.name}: cooling down`); return false; }
+    return true;
+  }
+  function onEvent(ev) {
+    if (ev.src === 'control') { log(`Control API: ${ev.detail || 'action'}`); return; }
+    const what = (KINDS[ev.src + ':' + ev.kind] || [ev.kind])[0];
+    log(`${what}: ${ev.user || ''}${ev.match && ev.kind !== 'follow' ? ' · ' + ev.match : ''}${ev.amount ? ' · ' + ev.amount : ''}${ev.input ? ' · "' + ev.input + '"' : ''}`);
+    for (const r of rules) if (matches(r, ev)) fire(r, ev);
+  }
+  window.DT_event = onEvent;                     // for testing without a live channel
+  window.DT_runRule = (key) => {
+    const r = rules.find((x, i) => String(i) === String(key) || (x.name || '').toLowerCase() === String(key).toLowerCase());
+    if (!r) return { ok: false, error: 'No rule ' + key };
+    fire(r, { user: 'Stream Deck', input: '', amount: '', match: r.match || '' }); return { ok: true, message: 'Rule ' + r.name };
+  };
+
+  // -------- rules editor
+  const optList = (names, cur) => names.map((n) => `<option ${n === cur ? 'selected' : ''}>${n}</option>`).join('');
+  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function nameChoices(type) {
+    if (type === 'reaction') return Object.keys(REACTIONS);
+    if (type === 'expression') return expressions.map((e) => e.name);
+    if (type === 'motion') return Object.keys(DEMOS).concat(['stop']);
+    if (type === 'background') return ['color', 'green', 'magenta', 'checker'];
+    if (type === 'id') return model ? model.ids : [];
+    return null;
+  }
+  function actHtml(a, j) {
+    const f = ACTS[a.type] || ['?'];
+    let h = `<select data-k="type" data-j="${j}">${Object.entries(ACTS).map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>`;
+    for (const fld of f.slice(1)) {
+      const key = fld === 'mode' ? 'mode' : fld;
+      const ch = nameChoices(fld === 'name' ? a.type : fld === 'mode' ? 'background' : fld);
+      if (ch) h += `<select data-k="${key}" data-j="${j}">${optList(ch, a[key])}</select>`;
+      else if (fld === 'snapshot') h += `<label><input type="checkbox" data-k="snapshot" data-j="${j}" ${a.snapshot ? 'checked' : ''}> with picture</label>`;
+      else h += `<input data-k="${key}" data-j="${j}" size="${fld === 'text' ? 22 : 4}" placeholder="${fld === 'seconds' ? 'secs' : fld}" value="${esc(a[key])}">`;
+    }
+    return `<div class="act">→ ${h}<button data-del="${j}" title="Remove this action">✕</button></div>`;
+  }
+  function draw() {
+    const box = $('#rules'); box.innerHTML = '';
+    rules.forEach((r, i) => {
+      const d = document.createElement('div'); d.className = 'rule' + (r.on ? '' : ' off');
+      const hint = (KINDS[r.trig] || ['', ''])[1];
+      d.innerHTML = `<div class="row" style="margin:0"><input type="checkbox" data-k="on" ${r.on ? 'checked' : ''}>
+        <input data-k="name" size="14" value="${esc(r.name)}">
+        <select data-k="trig">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === r.trig ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+        ${hint ? `<input data-k="match" size="11" placeholder="${hint}" value="${esc(r.match)}">` : ''}
+        ${AMOUNT[r.trig] ? `<input data-k="min" size="4" placeholder="${AMOUNT[r.trig]}" value="${esc(r.min)}">` : ''}
+        <label>cooldown</label><input data-k="cooldown" size="2" value="${esc(r.cooldown || 0)}">s
+        <button data-test>Test</button><button data-addact>+ action</button><button data-rm title="Delete rule">Delete</button></div>
+        ${r.actions.map(actHtml).join('')}`;
+      d.querySelectorAll('[data-k]').forEach((el) => el.onchange = () => {
+        const k = el.dataset.k, v = el.type === 'checkbox' ? el.checked : el.value;
+        if (el.dataset.j !== undefined) {
+          const a = r.actions[+el.dataset.j];
+          if (k === 'type') { r.actions[+el.dataset.j] = { type: v }; const ch = nameChoices(v === 'background' ? 'background' : v); if (ch && ch.length) r.actions[+el.dataset.j][v === 'background' ? 'mode' : v === 'param' ? 'id' : 'name'] = ch[0]; if (v === 'param') r.actions[+el.dataset.j].id = (nameChoices('id') || [''])[0]; }
+          else a[k] = ['seconds', 'value'].includes(k) ? (v === '' ? undefined : +v) : v;
+        } else r[k] = ['cooldown', 'min'].includes(k) ? (v === '' ? undefined : +v) : v;
+        saveRules(); if (['trig', 'type', 'on'].includes(k)) draw();
+      });
+      d.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { r.actions.splice(+b.dataset.del, 1); saveRules(); draw(); });
+      d.querySelector('[data-addact]').onclick = () => { r.actions.push({ type: 'reaction', name: 'nod' }); saveRules(); draw(); };
+      d.querySelector('[data-rm]').onclick = () => { rules.splice(i, 1); saveRules(); draw(); };
+      d.querySelector('[data-test]').onclick = () => { log(`Test: ${r.name}`); fire(r, { user: 'TestViewer', input: 'hello', amount: r.min || 100, match: r.match || '' }); };
+      box.appendChild(d);
+    });
+  }
+  $('#ruleAdd').onclick = () => { rules.push({ on: true, name: 'New rule', trig: 'twitch:redemption', match: '', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] }); saveRules(); draw(); };
+  $('#ruleReset').onclick = () => { if (!confirm('Replace your rules with the examples?')) return; rules = JSON.parse(JSON.stringify(EXAMPLES)); saveRules(); draw(); };
+  draw();
+  window.DT_redrawRules = draw;                      // expressions load after this runs
+  if (!B) { $('#integNet').style.display = 'none'; $('#integNote').style.display = 'block'; return; }
+
+  // -------- desktop connections
+  B.onEvent(onEvent);
+  const showStatus = (st) => {
+    $('#ctlSt').textContent = 'Control API: ' + st.control;
+    $('#twSt').textContent = 'Twitch: ' + st.twitch;
+    $('#dcSt').textContent = 'Discord: ' + st.discord;
+    $('#twGo').textContent = /^(connect|disconnected)/.test(st.twitch) ? 'Stop' : 'Connect';
+    $('#dcGo').textContent = /^(connect|disconnected)/.test(st.discord) ? 'Stop' : 'Connect';
+  };
+  B.onStatus(showStatus);
+  B.onTwitchCode((c) => { $('#twSt').textContent = `Twitch: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
+  B.get().then((g) => {
+    $('#ctlPort').value = g.controlPort; $('#ctlToken').value = g.controlToken || ''; $('#ctlLan').checked = g.controlAllowLan;
+    $('#twId').value = g.twitchClientId; $('#dcPrefix').value = g.discordPrefix; $('#dcChan').value = g.discordChannel; $('#odPort').value = g.openDeckPort;
+    if (g.discordHasWebhook) $('#dcHook').placeholder = '(saved)';
+    if (!g.discordHasToken) $('#dcToken').placeholder = 'paste bot token';
+    showStatus(g.status);
+  });
+  $('#ctlGo').onclick = async () => { const r = await B.control(true, +$('#ctlPort').value || 18765, $('#ctlToken').value.trim(), $('#ctlLan').checked); if (!r.ok) $('#ctlSt').textContent = 'Control API: ' + r.error; };
+  $('#twSign').onclick = async () => {
+    const id = $('#twId').value.trim(); if (!id) { $('#twSt').textContent = 'Twitch: paste your Client ID first (see README).'; return; }
+    const r = await B.twitchSignIn(id); if (r && r.ok) B.auto('twitchAuto', true);
+  };
+  $('#twGo').onclick = async () => {
+    if ($('#twGo').textContent === 'Stop') { await B.twitchStop(false); B.auto('twitchAuto', false); return; }
+    const r = await B.twitchConnect(); if (r.ok) B.auto('twitchAuto', true);
+  };
+  $('#twOut').onclick = () => { B.twitchStop(true); B.auto('twitchAuto', false); };
+  $('#dcGo').onclick = async () => {
+    if ($('#dcGo').textContent === 'Stop') { await B.discordStop(); B.auto('discordAuto', false); return; }
+    const r = await B.discordConnect($('#dcToken').value.trim(), $('#dcPrefix').value.trim() || '!', $('#dcChan').value.trim());
+    $('#dcToken').value = ''; if (r.ok) { B.auto('discordAuto', true); $('#dcToken').placeholder = '(saved)'; }
+  };
+  $('#dcHookSave').onclick = async () => { await B.discordWebhook($('#dcHook').value.trim()); $('#dcHook').value = ''; $('#dcHook').placeholder = '(saved)'; $('#dcSt').textContent = 'Discord: webhook saved'; };
+  $('#dcTest').onclick = async () => { const r = await runAction({ type: 'discord_post', text: 'Hello from DummyTuber!', snapshot: true }); $('#dcSt').textContent = 'Discord: ' + (r.ok ? 'posted' : r.error); };
+  $('#sdInstall').onclick = () => B.installStreamDeck().then((r) => { $('#odSt').textContent = r.ok ? 'Stream Deck: the plugin installer was opened.' : 'Stream Deck: ' + r.error; });
+  $('#odAdd').onclick = async () => {
+    const port = +$('#ctlPort').value || 18765, tok = $('#ctlToken').value.trim();
+    const url = (type, extra) => ({ url: `http://127.0.0.1:${port}/api/action${tok ? '?token=' + encodeURIComponent(tok) : ''}`, body: Object.assign({ type }, extra) });
+    const btns = [];
+    expressions.forEach((e) => btns.push(Object.assign({ label: e.name, icon: '🎭' }, url('expression', { name: e.name }))));
+    btns.push(Object.assign({ label: 'Clear', icon: '🧽', color: '#5B6170' }, url('clear_expressions')));
+    const icons = { bonk: '🔨', nod: '👍', shake: '🙅', wave: '👋', laugh: '😂', spin_eyes: '🌀' };
+    Object.keys(REACTIONS).forEach((n) => btns.push(Object.assign({ label: n.replace('_', ' ').replace(/^./, (c) => c.toUpperCase()), icon: icons[n] || '✨', color: '#2C2F37' }, url('reaction', { name: n }))));
+    btns.push(Object.assign({ label: 'Center', icon: '🎯', color: '#5B6170' }, url('center')));
+    btns.push(Object.assign({ label: 'Green', icon: '🟩', color: '#1E7D3A' }, url('background', { mode: 'green' })));
+    const r = await B.openDeckAdd(+$('#odPort').value || 8765, btns);
+    $('#odSt').textContent = r.ok ? `OpenDeck: added a "DummyTuber" page with ${r.buttons} buttons.` : 'OpenDeck: ' + r.error;
+  };
+})();
+
+
+// ------------------------------------------------------------------ recording
+let rec = null;
+$('#btnRec').onclick = () => {
+  if (rec) { rec.stop(); return; }
+  const chunks = []; const stream = canvas.captureStream(60);
+  const type = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+  rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 });
+  rec.ondataavailable = (e) => chunks.push(e.data);
+  rec.onstop = () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
+    a.download = 'dummytuber-' + new Date().toISOString().replace(/[:.]/g, '-') + '.webm'; a.click();
+    rec = null; $('#btnRec').classList.remove('on'); $('#btnRec').textContent = 'Record video'; $('#recInfo').textContent = '';
+  };
+  rec.start(); $('#btnRec').classList.add('on'); $('#btnRec').textContent = 'Stop recording'; $('#recInfo').textContent = 'recording...';
+};
+
+// ------------------------------------------------------------------ main loop
+const smoothState = {};
+const euro = {};
+let lastT = performance.now(), clockT = 0;
+const app = window.app = { manual: false, step: null, model: () => model, hub: () => HUB };
+function update(dt, nowMs) {
+  if (!model) return;
+  clockT += dt;
+  if (document.body.classList.contains('editing') && $('#edStill').checked) {
+    model.values.set(model.def);
+    for (const [id, v] of pinned) model.set(id, v);
+    model.evaluate();
+    return;
+  }
+  const target = {};
+  readFace(nowMs);                                  // webcam frames go into the hub
+  const fp = HUB.pick('face'), bp = HUB.pick('body');
+  const face = fp ? fp.data : null, body = bp ? bp.data : null;
+  if (demo.name) {
+    demo.t += dt; const d = DEMOS[demo.name]; if (demo.t > d.len) { demo.name = null; } else d.f(demo.t, target);
+  } else {
+    if (face) faceToParams(face, target, fp.n, fp.id, dt);
+    else if (!body) idleParams(clockT, target);
+    if (body) bodyToParams(body, bp.n, target);
+  }
+  const live = $('#trkLive'); if (live && (uiTick % 15 === 0)) live.textContent = (face ? 'Face: ' + TRACKERS[fp.id] : 'Face: none') + ' · ' + (body ? 'Body: ' + TRACKERS[bp.id] : 'Body: none');
+  // tracked values: One Euro filter (steady when you hold still, little lag when you move); idle / demo: as is
+  const tracked = (face || body) && !demo.name;
+  const sm = +$('#smooth').value;
+  const vals = {};
+  for (const [id, v] of Object.entries(target)) {
+    if (!tracked) { vals[id] = v; euro[id] = null; continue; }
+    const i = model.index[id], span = i === undefined ? 2 : model.max[i] - model.min[i];
+    const fast = /EyeLOpen|EyeROpen|MouthOpen/.test(id);           // blinks and speech stay snappy
+    const minCut = (0.25 + 4.5 * Math.pow(1 - sm / 0.95, 2)) * (fast ? 4 : 1);
+    const f = euro[id] || (euro[id] = new OneEuro(minCut, 4 / span, 1));
+    f.minCutoff = minCut; f.beta = 4 / span;
+    vals[id] = f.filter(v, dt);
+  }
+  if ($('#autoBlink').checked && !face && !demo.name) autoBlink(dt, vals);
+  if ($('#breath').checked) vals.ParamBreath = 0.5 + 0.5 * Math.sin(clockT * 2 * Math.PI / 3.6);
+  const rx = reactionOffsets(dt);
+  for (const [k, v] of Object.entries(rx)) {
+    if (k.endsWith('Mul')) { const id = k.slice(0, -3); vals[id] = (vals[id] ?? 1) * v; }
+    else vals[k] = (vals[k] || 0) + v;
+  }
+  const ml = micLevel(); if (ml > 0) vals.ParamMouthOpenY = Math.max(vals.ParamMouthOpenY || 0, ml);
+  // write: defaults, then inputs, then pins
+  model.values.set(model.def);
+  for (const [id, v] of Object.entries(vals)) model.set(id, v);
+  // expressions (fade 0.25 s)
+  for (const e of expressions) {
+    const fade = (e.on ? e.data.FadeInTime : e.data.FadeOutTime) ?? 0.25;
+    e.w = clamp(e.w + (e.on ? 1 : -1) * dt / Math.max(fade, 0.01), 0, 1);
+    if (e.w <= 0) continue;
+    for (const p of e.data.Parameters || []) {
+      const cur = model.get(p.Id);
+      if (p.Blend === 'Add') model.set(p.Id, cur + p.Value * e.w);
+      else if (p.Blend === 'Multiply') model.set(p.Id, cur * (1 + (p.Value - 1) * e.w));
+      else model.set(p.Id, cur * (1 - e.w) + p.Value * e.w);
+    }
+  }
+  for (const [id, v] of pinned) model.set(id, v);
+  if (physics && $('#physics').checked) physics.update(dt);
+  if (body && !demo.name) for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in vals && !pinned.has(id)) model.set(id, vals[id]);  // tracked arms win over sway
+  for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in rx && !pinned.has(id)) { if (!body || demo.name) model.set(id, model.get(id) + rx[id]); }   // reactions move arms on top of the sway too
+  model.evaluate();
+}
+let uiTick = 0;
+function loop(now) {
+  const dt = clamp((now - lastT) / 1000, 0, 0.1); lastT = now;
+  if (!app.manual) { update(dt, now); render(model); }
+  if (model && (uiTick++ % 6 === 0) && document.querySelector('#params').closest('details').open) document.querySelectorAll('#params .param').forEach((r) => r._update && r._update());
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+// deterministic stepping for automated tests: app.manual = true; app.advance(seconds, fps)
+app.advance = (sec, fps = 60) => { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) update(1 / fps, performance.now()); render(model); };
+app.setDemo = (name) => { demo.name = name; demo.t = 0; };
+app.pin = (obj) => { for (const [k, v] of Object.entries(obj)) pinned.set(k, v); };
+app.unpin = () => pinned.clear();
+app.expr = (k) => toggleExpr(k);
+app.frame = frame;
+
+// ------------------------------------------------------------------ settings persistence
+const SAVE_IDS = ['sensHead', 'smooth', 'sensMouth', 'sensArm', 'camBody', 'faceFrom', 'bodyFrom', 'mirror', 'flipX', 'flipY', 'flipZ', 'autoBlink', 'idle', 'breath', 'physics', 'bgMode', 'bgColor'];
+function save() { try { const o = {}; SAVE_IDS.forEach((id) => { const el = $('#' + id); o[id] = el.type === 'checkbox' ? el.checked : el.value; }); localStorage.setItem('dummytuber', JSON.stringify(o)); } catch (e) {} }
+try { const o = JSON.parse(localStorage.getItem('dummytuber') || '{}'); SAVE_IDS.forEach((id) => { if (id in o) { const el = $('#' + id); if (el.type === 'checkbox') el.checked = o[id]; else el.value = o[id]; } }); } catch (e) {}
+SAVE_IDS.forEach((id) => $('#' + id).addEventListener('change', save));
+$('#bgMode').onchange();
+
+// ------------------------------------------------------------------ rig editor
+import { startEditor } from './rig_editor/editor.js';
+import { OneEuro, faceGeometry, stabilizeBlink, makeCalib, eyeOpen, mouthOpen, poseToBody } from './tracking/accuracy.js';
+const editorCtx = {
+  view, frame, status, getModel: () => model, installLive, makeTexture, deleteTexture: (t) => gl.deleteTexture(t),
+  SCHEMA,
+  backgroundCss: () => {
+    const mode = $('#bgMode').value;
+    if (mode === 'green') return '#00ff00'; if (mode === 'magenta') return '#ff00ff'; if (mode === 'checker') return null;
+    return $('#bgColor').value;
+  },
+};
+const editor = startEditor(editorCtx);
+app.editor = editor;
+
+// ------------------------------------------------------------------ start: try the bundled model
+const params = new URLSearchParams(location.search);
+const startModel = params.get('model') || 'models/CrashDummyVillain/CrashDummyVillain.model3.json';
+if (location.protocol.startsWith('http')) {
+  const base = startModel.slice(0, startModel.lastIndexOf('/') + 1), name = startModel.slice(startModel.lastIndexOf('/') + 1);
+  loadModel(base, name).then(() => { if (params.get('demo')) app.setDemo(params.get('demo')); if (params.get('edit')) editor.enter(); })
+    .catch((e) => { console.warn(e); status('Open a model folder to begin (Model > Open model folder), or drop it on the window. Or click Edit rig to work on the rig project.'); if (params.get('edit')) editor.enter(); });
+} else {
+  status('Opened as a file: click "Open model folder" and pick the CrashDummyVillain folder (or drop it here). For the webcam, start with the start script instead.');
+}
+</script>
+</body>
+</html>

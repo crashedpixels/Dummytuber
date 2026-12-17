@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>DummyTuber</title><script src="common.js"></script>
+<style>
+  body { font: 12px system-ui, sans-serif; color: #d8d8d8; background: #2d2d2d; margin: 0; padding: 8px 10px; }
+  .r { display: flex; align-items: center; margin: 6px 0; gap: 6px; } .r label { width: 90px; color: #969696; }
+  select, input { flex: 1; background: #3d3d3d; color: #d8d8d8; border: 0; border-radius: 3px; padding: 4px; font: inherit; min-width: 0; }
+  .st { color: #969696; margin-top: 8px; } .bad { color: #e88; } hr { border: 0; border-top: 1px solid #444; }
+</style></head>
+<body>
+  <div id="fields"></div>
+  <hr>
+  <div class="r"><label>DummyTuber port</label><input id="port" value="18765"></div>
+  <div class="r"><label>Token</label><input id="token" placeholder="only if you set one"></div>
+  <div class="st" id="st">Connecting to DummyTuber...</div>
+<script>
+let ws, ctx, actionUuid, settings = {}, state = null;
+const $ = (s) => document.querySelector(s);
+const opt = (list, cur) => list.map((x) => `<option value="${x}" ${x === cur ? 'selected' : ''}>${x}</option>`).join('');
+function row(label, html) { return `<div class="r"><label>${label}</label>${html}</div>`; }
+function draw() {
+  const ex = state ? state.expressions : ['Angry', 'Shocked', 'SmugWink'];
+  const re = state ? state.reactions : ['bonk', 'nod', 'shake', 'wave', 'laugh', 'spin_eyes'];
+  let h = '';
+  if (actionUuid.endsWith('.expression')) {
+    h += row('Expression', `<select data-k="name">${opt(ex, settings.name || ex[0])}</select>`);
+    h += row('Press does', `<select data-k="mode">${opt(['toggle', 'on', 'off'], settings.mode || 'toggle')}</select>`);
+    h += row('Turn off after', `<input data-k="seconds" placeholder="seconds (blank = stays)" value="${settings.seconds || ''}">`);
+  } else if (actionUuid.endsWith('.reaction')) {
+    h += row('Reaction', `<select data-k="name">${opt(re, settings.name || re[0])}</select>`);
+  } else {
+    const c = settings.command || 'clear_expressions';
+    h += row('Command', `<select data-k="command">${['clear_expressions', 'center', 'unpin', 'toggle_ui', 'background', 'rule', 'custom'].map((x) => `<option value="${x}" ${x === c ? 'selected' : ''}>${({ clear_expressions: 'Clear expressions', center: 'Center tracking', unpin: 'Unpin sliders', toggle_ui: 'Show/hide panel', background: 'Background', rule: 'Run a rule', custom: 'Custom JSON' })[x]}</option>`).join('')}</select>`);
+    if (c === 'background') h += row('Background', `<select data-k="mode">${opt(state ? state.backgrounds : ['color', 'green', 'magenta', 'checker'], settings.mode || 'green')}</select>`);
+    if (c === 'rule') h += row('Rule name', `<input data-k="rule" value="${settings.rule || ''}" placeholder="as named in DummyTuber">`);
+    if (c === 'custom') h += row('Action JSON', `<input data-k="json" value='${(settings.json || '{"type":"reaction","name":"bonk"}').replace(/'/g, '&#39;')}'>`);
+  }
+  $('#fields').innerHTML = h;
+  document.querySelectorAll('[data-k]').forEach((el) => el.onchange = () => {
+    settings[el.dataset.k] = el.value;
+    ws.send(JSON.stringify({ event: 'setSettings', context: ctx, payload: settings }));
+    if (el.dataset.k === 'command') draw();
+  });
+}
+async function probe() {
+  try {
+    const r = await DT.call('/api/state');
+    if (!r.ok) throw new Error(r.error || 'no reply');
+    state = r; $('#st').className = 'st'; $('#st').textContent = 'Connected to DummyTuber.'; draw();
+  } catch (e) { $('#st').className = 'st bad'; $('#st').textContent = 'DummyTuber is not reachable on port ' + DT.conn.port + '. Is it open? (' + e.message + ')'; }
+}
+function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+  ctx = uuid; const a = JSON.parse(actionInfo); actionUuid = a.action; settings = (a.payload && a.payload.settings) || {};
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); ws.send(JSON.stringify({ event: 'getGlobalSettings', context: uuid })); };
+  ws.onmessage = (m) => {
+    const j = JSON.parse(m.data);
+    if (j.event === 'didReceiveGlobalSettings') { Object.assign(DT.conn, j.payload.settings || {}); $('#port').value = DT.conn.port || 18765; $('#token').value = DT.conn.token || ''; probe(); }
+  };
+  const saveConn = () => { DT.conn = { port: +$('#port').value || 18765, token: $('#token').value.trim() }; ws.send(JSON.stringify({ event: 'setGlobalSettings', context: ctx, payload: DT.conn })); probe(); };
+  $('#port').onchange = saveConn; $('#token').onchange = saveConn;
+  draw();
+}
+</script></body></html>

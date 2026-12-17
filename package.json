@@ -1,0 +1,71 @@
+{
+  "name": "dummytuber",
+  "productName": "DummyTuber",
+  "version": "1.0.10",
+  "description": "VTuber app and rig editor for the CrashDummyVillain Live2D model",
+  "author": "DummyTuber",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux AppImage --x64",
+    "dist:win": "electron-builder --win portable --x64",
+    "dist:mac": "electron-builder --mac zip --x64 --arm64",
+    "browser": "python3 browser/editor_server.py"
+  },
+  "devDependencies": {
+    "electron": "45.8.0",
+    "electron-builder": "26.0.12",
+    "resedit": "^2.0.3"
+  },
+  "build": {
+    "appId": "app.dummytuber",
+    "productName": "DummyTuber",
+    "files": [
+      "main.js",
+      "preload.js",
+      "trackers_main.js",
+      "integrations_main.js",
+      "streamdeck/**/*",
+      "app/**/*",
+      "build/icon.png"
+    ],
+    "asar": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Video",
+      "icon": "build/icon.png",
+      "artifactName": "DummyTuber-${version}-x86_64.AppImage"
+    },
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "DummyTuber-${version}-Windows-Portable.exe",
+      "signAndEditExecutable": false
+    },
+    "mac": {
+      "target": [
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.video",
+      "identity": null,
+      "extendInfo": {
+        "NSCameraUsageDescription": "DummyTuber uses the camera for face tracking.",
+        "NSMicrophoneUsageDescription": "DummyTuber uses the microphone for lip sync."
+      }
+    },
+    "publish": null,
+    "afterPack": "./afterPack.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.3"
+  }
+}

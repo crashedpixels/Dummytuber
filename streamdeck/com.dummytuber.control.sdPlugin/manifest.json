@@ -1,0 +1,23 @@
+{
+  "Name": "DummyTuber",
+  "Version": "1.0.0",
+  "Author": "DummyTuber",
+  "Description": "Control your DummyTuber VTuber model: expressions, reactions, tracking and more.",
+  "Category": "DummyTuber",
+  "CategoryIcon": "images/category",
+  "Icon": "images/plugin",
+  "URL": "http://127.0.0.1:18765/",
+  "CodePath": "plugin.html",
+  "PropertyInspectorPath": "pi.html",
+  "SDKVersion": 2,
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }, { "Platform": "mac", "MinimumVersion": "10.15" }],
+  "Software": { "MinimumVersion": "5.0" },
+  "Actions": [
+    { "UUID": "com.dummytuber.control.expression", "Name": "Expression", "Tooltip": "Toggle an expression (Angry, Shocked, SmugWink...)",
+      "Icon": "images/act_expression", "States": [{ "Image": "images/key_expression", "TitleAlignment": "bottom", "FontSize": "11" }], "SupportedInMultiActions": true },
+    { "UUID": "com.dummytuber.control.reaction", "Name": "Reaction", "Tooltip": "Play a quick reaction (bonk, nod, wave...)",
+      "Icon": "images/act_reaction", "States": [{ "Image": "images/key_reaction", "TitleAlignment": "bottom", "FontSize": "11" }], "SupportedInMultiActions": true },
+    { "UUID": "com.dummytuber.control.command", "Name": "Command", "Tooltip": "Clear expressions, center tracking, change background, run a rule...",
+      "Icon": "images/act_command", "States": [{ "Image": "images/key_command", "TitleAlignment": "bottom", "FontSize": "11" }], "SupportedInMultiActions": true }
+  ]
+}

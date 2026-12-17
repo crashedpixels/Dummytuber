@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>DummyTuber</title><script src="common.js"></script></head>
+<body><script>
+// Stream Deck calls this with the port and registration details when it loads the plugin.
+let ws, settings = {};
+function connectElgatoStreamDeckSocket(port, uuid, registerEvent) {
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  const send = (o) => ws.send(JSON.stringify(o));
+  ws.onopen = () => { send({ event: registerEvent, uuid }); send({ event: 'getGlobalSettings', context: uuid }); };
+  ws.onmessage = async (m) => {
+    const j = JSON.parse(m.data), ctx = j.context;
+    if (j.event === 'didReceiveGlobalSettings') Object.assign(DT.conn, j.payload.settings || {});
+    else if (j.event === 'willAppear' || j.event === 'didReceiveSettings') settings[ctx] = j.payload.settings || {};
+    else if (j.event === 'keyDown') {
+      const s = j.payload.settings || settings[ctx] || {};
+      try {
+        const r = await DT.call('/api/action', DT.toAction(j.action, s));
+        send({ event: r.ok ? 'showOk' : 'showAlert', context: ctx });
+        if (!r.ok) send({ event: 'logMessage', payload: { message: 'DummyTuber: ' + r.error } });
+      } catch (e) {
+        send({ event: 'showAlert', context: ctx });
+        send({ event: 'logMessage', payload: { message: 'DummyTuber is not reachable: ' + e.message } });
+      }
+    }
+  };
+}
+</script></body></html>

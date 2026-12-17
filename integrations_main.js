@@ -1,0 +1,288 @@
+// DummyTuber integrations (Electron main process):
+//  - Control API: a small local HTTP API (default http://127.0.0.1:18765) that Stream Deck, OpenDeck, Streamer.bot,
+//    Touch Portal etc. can call to trigger expressions, motions and more. Actions run in the page (renderer).
+//  - Twitch: Device Code sign-in, then EventSub over WebSocket for channel point redemptions, chat commands,
+//    follows, subs, gift subs, bits and raids.
+//  - Discord: a bot (Gateway WebSocket) that reads "!commands" in your server, and webhooks to post messages / snapshots.
+// Secrets (Twitch tokens, Discord bot token, webhook URL) are stored encrypted with Electron's safeStorage.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { safeStorage, shell } = require('electron');
+const WS = globalThis.WebSocket || require('ws');
+
+const URLS = {            // overridable for testing
+  twitchId: process.env.DT_TWITCH_ID_URL || 'https://id.twitch.tv',
+  twitchApi: process.env.DT_TWITCH_API_URL || 'https://api.twitch.tv',
+  twitchEventSub: process.env.DT_TWITCH_EVENTSUB_URL || 'wss://eventsub.wss.twitch.tv/ws',
+  discordApi: process.env.DT_DISCORD_API_URL || 'https://discord.com/api/v10',
+  discordGateway: process.env.DT_DISCORD_GATEWAY_URL || 'wss://gateway.discord.gg/?v=10&encoding=json',
+};
+const TWITCH_SCOPES = ['channel:read:redemptions', 'moderator:read:followers', 'channel:read:subscriptions', 'bits:read', 'user:read:chat'];
+
+let send = () => {};              // (channel, ...args) -> renderer
+let runInPage = async () => ({ ok: false, error: 'not ready' });
+let store = {};                   // persisted settings (secrets encrypted)
+let STORE_PATH = null;
+const status = { control: 'off', twitch: 'off', discord: 'off' };
+const setStatus = (k, v) => { status[k] = v; send('integ:status', { ...status }); };
+const event = (ev) => send('integ:event', ev);
+
+// ------------------------------------------------------------ settings (secrets encrypted at rest)
+const enc = (s) => (s && safeStorage.isEncryptionAvailable() ? 'enc:' + safeStorage.encryptString(s).toString('base64') : s ? 'raw:' + s : '');
+const dec = (s) => { if (!s) return ''; if (s.startsWith('enc:')) { try { return safeStorage.decryptString(Buffer.from(s.slice(4), 'base64')); } catch (e) { return ''; } } return s.startsWith('raw:') ? s.slice(4) : s; };
+function loadStore(dir) { STORE_PATH = path.join(dir, 'integrations.json'); try { store = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8')); } catch (e) { store = {}; } }
+function saveStore() { try { fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 1)); } catch (e) { /* ignore */ } }
+const secret = (k) => dec(store[k]);
+const setSecret = (k, v) => { store[k] = enc(v); saveStore(); };
+
+// ------------------------------------------------------------ Control API
+let controlServer = null;
+function startControl(port, token, allowLan) {
+  stopControl();
+  store.controlPort = port; store.controlAllowLan = !!allowLan; setSecret('controlToken', token || ''); saveStore();
+  return new Promise((ok) => {
+    const srv = http.createServer(async (req, res) => {
+      const cors = { 'Access-Control-Allow-Origin': req.headers.origin || '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-DummyTuber-Token', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+      const reply = (code, obj) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json' }, cors)); res.end(JSON.stringify(obj)); };
+      if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+      const url = new URL(req.url, 'http://x');
+      const tok = secret('controlToken');
+      const given = req.headers['x-dummytuber-token'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
+      // A web page open in any browser could otherwise poke this port; tools (Stream Deck, OpenDeck, curl) send no Origin.
+      const origin = req.headers.origin;
+      const site = req.headers['sec-fetch-site'];       // browsers send no Origin on plain GETs (e.g. an <img> link), but do send this
+      if (!tok && req.method === 'GET' && site && site !== 'none' && site !== 'same-origin' && !(origin === 'null' || /^(file|streamdeck):/.test(origin || ''))) return reply(403, { ok: false, error: 'Requests from web pages need a token (set one in Stream integrations)' });
+      if (!tok && origin && origin !== 'null' && !/^(file|streamdeck):/.test(origin)) return reply(403, { ok: false, error: 'Requests from web pages need a token (set one in Stream integrations)' });
+      if (tok && given !== tok) return reply(401, { ok: false, error: 'Token required (X-DummyTuber-Token header or ?token=)' });
+      try {
+        if (url.pathname === '/api/state' && req.method === 'GET') return reply(200, await runInPage({ type: '_state' }));
+        if (url.pathname === '/api/action') {
+          let action;
+          if (req.method === 'GET') action = Object.fromEntries(url.searchParams.entries());
+          else { const body = await new Promise((r) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 1e6) req.destroy(); }); req.on('end', () => r(b)); }); action = body ? JSON.parse(body) : {}; }
+          delete action.token;
+          event({ src: 'control', kind: 'action', detail: action.type || '' });
+          return reply(200, await runInPage(action));
+        }
+        if (url.pathname === '/' || url.pathname === '/api') return reply(200, { ok: true, app: 'DummyTuber', endpoints: ['GET /api/state', 'POST /api/action {type, ...}', 'GET /api/action?type=...'] });
+        reply(404, { ok: false, error: 'Unknown endpoint' });
+      } catch (e) { reply(400, { ok: false, error: e.message }); }
+    });
+    srv.on('error', (e) => { setStatus('control', 'error: ' + (e.code === 'EADDRINUSE' ? `port ${port} is in use` : e.message)); ok({ ok: false, error: e.message }); });
+    srv.listen(port, allowLan ? '0.0.0.0' : '127.0.0.1', () => { controlServer = srv; setStatus('control', `on http://${allowLan ? '<this PC>' : '127.0.0.1'}:${port}`); ok({ ok: true, port }); });
+  });
+}
+function stopControl() { if (controlServer) { controlServer.close(); controlServer = null; } setStatus('control', 'off'); }
+
+// ------------------------------------------------------------ Twitch
+const tw = { ws: null, user: null, stop: false, keepTimer: null, refreshing: null };
+async function twFetch(url, opts = {}) {
+  const r = await fetch(url, opts);
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : {}; } catch (e) { j = { raw: txt }; }
+  if (!r.ok) { const err = new Error((j && (j.message || j.error)) || 'HTTP ' + r.status); err.status = r.status; err.body = j; throw err; }
+  return j;
+}
+const form = (o) => new URLSearchParams(o).toString();
+async function twitchSignIn(clientId) {
+  store.twitchClientId = clientId; saveStore();
+  const d = await twFetch(URLS.twitchId + '/oauth2/device', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ client_id: clientId, scopes: TWITCH_SCOPES.join(' ') }) });
+  setStatus('twitch', `enter code ${d.user_code} at ${d.verification_uri}`);
+  shell.openExternal(d.verification_uri);
+  send('integ:twitchCode', { code: d.user_code, uri: d.verification_uri });
+  const until = Date.now() + d.expires_in * 1000;
+  let interval = (d.interval || 5) * 1000;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, interval));
+    try {
+      const t = await twFetch(URLS.twitchId + '/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form({ client_id: clientId, scopes: TWITCH_SCOPES.join(' '), device_code: d.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }) });
+      setSecret('twitchAccess', t.access_token); setSecret('twitchRefresh', t.refresh_token || '');
+      return twitchConnect();
+    } catch (e) {
+      const m = String(e.message || '');
+      if (/authorization_pending/i.test(m)) continue;
+      if (/slow_down/i.test(m)) { interval += 5000; continue; }
+      setStatus('twitch', 'sign-in failed: ' + m); return { ok: false, error: m };
+    }
+  }
+  setStatus('twitch', 'sign-in timed out'); return { ok: false, error: 'timed out' };
+}
+async function twRefresh() {
+  const rt = secret('twitchRefresh'); if (!rt) throw new Error('Signed out. Sign in to Twitch again.');
+  const t = await twFetch(URLS.twitchId + '/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ client_id: store.twitchClientId, grant_type: 'refresh_token', refresh_token: rt }) });
+  setSecret('twitchAccess', t.access_token); if (t.refresh_token) setSecret('twitchRefresh', t.refresh_token);
+}
+async function helix(method, p, body) {
+  const call = () => twFetch(URLS.twitchApi + '/helix' + p, { method, headers: { 'Client-Id': store.twitchClientId, Authorization: 'Bearer ' + secret('twitchAccess'), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  try { return await call(); } catch (e) { if (e.status === 401) { await twRefresh(); return call(); } throw e; }
+}
+async function twitchConnect() {
+  tw.stop = false;
+  if (!secret('twitchAccess')) { setStatus('twitch', 'not signed in'); return { ok: false, error: 'not signed in' }; }
+  let v;
+  try { v = await twFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); }
+  catch (e) { if (e.status === 401) { try { await twRefresh(); v = await twFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); } catch (e2) { setStatus('twitch', e2.message); return { ok: false, error: e2.message }; } } else { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; } }
+  tw.user = { id: v.user_id, login: v.login };
+  openEventSub(URLS.twitchEventSub);
+  return { ok: true, login: v.login };
+}
+function openEventSub(url) {
+  if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } }
+  setStatus('twitch', `connecting as ${tw.user.login}...`);
+  const ws = new WS(url); tw.ws = ws;
+  let keepaliveMs = 15000;
+  const arm = () => { clearTimeout(tw.keepTimer); tw.keepTimer = setTimeout(() => { if (tw.ws === ws) ws.close(); }, keepaliveMs + 10000); };
+  ws.onmessage = async (m) => {
+    let j; try { j = JSON.parse(typeof m.data === 'string' ? m.data : m.data.toString()); } catch (e) { return; }
+    const type = j.metadata && j.metadata.message_type; arm();
+    if (type === 'session_welcome') {
+      keepaliveMs = (j.payload.session.keepalive_timeout_seconds || 10) * 1000;
+      const sid = j.payload.session.id, b = tw.user.id;
+      const subs = [
+        ['channel.channel_points_custom_reward_redemption.add', '1', { broadcaster_user_id: b }],
+        ['channel.chat.message', '1', { broadcaster_user_id: b, user_id: b }],
+        ['channel.follow', '2', { broadcaster_user_id: b, moderator_user_id: b }],
+        ['channel.subscribe', '1', { broadcaster_user_id: b }],
+        ['channel.subscription.gift', '1', { broadcaster_user_id: b }],
+        ['channel.cheer', '1', { broadcaster_user_id: b }],
+        ['channel.raid', '1', { to_broadcaster_user_id: b }],
+      ];
+      const failed = [];
+      for (const [type, version, condition] of subs) {
+        try { await helix('POST', '/eventsub/subscriptions', { type, version, condition, transport: { method: 'websocket', session_id: sid } }); }
+        catch (e) { failed.push(type.replace('channel.', '') + ' (' + e.message + ')'); }
+      }
+      setStatus('twitch', `connected as ${tw.user.login}` + (failed.length ? ` · not available: ${failed.join(', ')}` : ''));
+    } else if (type === 'session_reconnect') {
+      openEventSub(j.payload.session.reconnect_url);
+    } else if (type === 'notification') {
+      const t = j.payload.subscription.type, e = j.payload.event || {};
+      const user = e.user_name || e.chatter_user_name || e.from_broadcaster_user_name || e.user_login || 'someone';
+      if (t === 'channel.channel_points_custom_reward_redemption.add') event({ src: 'twitch', kind: 'redemption', match: e.reward && e.reward.title, user, input: e.user_input || '', amount: e.reward && e.reward.cost });
+      else if (t === 'channel.chat.message') { const text = (e.message && e.message.text) || ''; event({ src: 'twitch', kind: 'chat', match: text.trim().split(/\s+/)[0].toLowerCase(), user, input: text.trim().split(/\s+/).slice(1).join(' ') }); }
+      else if (t === 'channel.follow') event({ src: 'twitch', kind: 'follow', user });
+      else if (t === 'channel.subscribe') event({ src: 'twitch', kind: 'sub', user, amount: Number(String(e.tier || '1000')) / 1000 });
+      else if (t === 'channel.subscription.gift') event({ src: 'twitch', kind: 'giftsub', user, amount: e.total || 1 });
+      else if (t === 'channel.cheer') event({ src: 'twitch', kind: 'cheer', user: e.is_anonymous ? 'Anonymous' : user, amount: e.bits, input: e.message || '' });
+      else if (t === 'channel.raid') event({ src: 'twitch', kind: 'raid', user, amount: e.viewers });
+    }
+  };
+  ws.onclose = () => {
+    clearTimeout(tw.keepTimer);
+    if (tw.ws !== ws) return;          // replaced (reconnect)
+    tw.ws = null;
+    if (tw.stop) { setStatus('twitch', 'off'); return; }
+    setStatus('twitch', 'disconnected, retrying in 5 s...');
+    setTimeout(() => { if (!tw.stop) twitchConnect(); }, 5000);
+  };
+  ws.onerror = () => {};
+}
+async function twitchRewards() {
+  if (!tw.user) return { ok: false, error: 'not connected' };
+  try { const r = await helix('GET', '/channel_points/custom_rewards?broadcaster_id=' + tw.user.id); return { ok: true, rewards: (r.data || []).map((x) => x.title) }; }
+  catch (e) { return { ok: false, error: e.message }; }
+}
+function twitchStop(signOut) { tw.stop = true; if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } } tw.ws = null; if (signOut) { setSecret('twitchAccess', ''); setSecret('twitchRefresh', ''); } setStatus('twitch', 'off'); }
+
+// ------------------------------------------------------------ Discord
+const dc = { ws: null, stop: false, hb: null, seq: null, user: null };
+function discordConnect(token, prefix) {
+  if (token) setSecret('discordToken', token);
+  if (prefix !== undefined) { store.discordPrefix = prefix || '!'; saveStore(); }
+  token = secret('discordToken');
+  if (!token) { setStatus('discord', 'no bot token'); return { ok: false, error: 'no bot token' }; }
+  dc.stop = false;
+  if (dc.ws) { try { dc.ws.close(); } catch (e) { /* closed */ } }
+  setStatus('discord', 'connecting...');
+  const ws = new WS(URLS.discordGateway); dc.ws = ws;
+  ws.onmessage = (m) => {
+    let j; try { j = JSON.parse(typeof m.data === 'string' ? m.data : m.data.toString()); } catch (e) { return; }
+    if (j.s !== null && j.s !== undefined) dc.seq = j.s;
+    if (j.op === 10) {
+      clearInterval(dc.hb);
+      dc.hb = setInterval(() => { try { ws.send(JSON.stringify({ op: 1, d: dc.seq })); } catch (e) { /* closed */ } }, j.d.heartbeat_interval);
+      // GUILD_MESSAGES | DIRECT_MESSAGES | MESSAGE_CONTENT (the last must be switched on in the Developer Portal)
+      ws.send(JSON.stringify({ op: 2, d: { token, intents: (1 << 9) | (1 << 12) | (1 << 15), properties: { os: process.platform, browser: 'DummyTuber', device: 'DummyTuber' } } }));
+    } else if (j.op === 0 && j.t === 'READY') {
+      dc.user = j.d.user; setStatus('discord', `connected as ${j.d.user.username}`);
+    } else if (j.op === 0 && j.t === 'MESSAGE_CREATE') {
+      const msg = j.d; if (!msg || (msg.author && msg.author.bot)) return;
+      const pre = store.discordPrefix || '!', text = (msg.content || '').trim();
+      if (store.discordChannel && msg.channel_id !== store.discordChannel) return;
+      if (!text.startsWith(pre)) return;
+      const parts = text.split(/\s+/);
+      event({ src: 'discord', kind: 'command', match: parts[0].toLowerCase(), user: (msg.member && msg.member.nick) || (msg.author && (msg.author.global_name || msg.author.username)) || 'someone', input: parts.slice(1).join(' ') });
+    } else if (j.op === 9) { setStatus('discord', 'session refused, reconnecting...'); ws.close(); }
+  };
+  ws.onclose = (e) => {
+    clearInterval(dc.hb);
+    if (dc.ws !== ws) return; dc.ws = null;
+    if (dc.stop) { setStatus('discord', 'off'); return; }
+    if (e && e.code === 4004) { setStatus('discord', 'the bot token was rejected'); return; }
+    if (e && e.code === 4014) { setStatus('discord', 'Message Content intent is off: switch it on for your bot in the Discord Developer Portal'); return; }
+    setStatus('discord', 'disconnected, retrying in 5 s...');
+    setTimeout(() => { if (!dc.stop) discordConnect(); }, 5000);
+  };
+  ws.onerror = () => {};
+  return { ok: true };
+}
+function discordStop() { dc.stop = true; if (dc.ws) { try { dc.ws.close(); } catch (e) { /* closed */ } } dc.ws = null; setStatus('discord', 'off'); }
+async function discordPost(text, pngBase64) {
+  const url = secret('discordWebhook');
+  if (!url) return { ok: false, error: 'No Discord webhook URL set' };
+  try {
+    let r;
+    if (pngBase64) {
+      const fd = new FormData();
+      fd.append('payload_json', JSON.stringify({ content: text || '', username: 'DummyTuber' }));
+      fd.append('files[0]', new Blob([Buffer.from(pngBase64, 'base64')], { type: 'image/png' }), 'dummytuber.png');
+      r = await fetch(url, { method: 'POST', body: fd });
+    } else r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text || '', username: 'DummyTuber' }) });
+    return r.ok ? { ok: true } : { ok: false, error: 'Discord replied HTTP ' + r.status };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+// ------------------------------------------------------------ OpenDeck (add a DummyTuber page via its local REST API)
+async function openDeckAddPage(odPort, buttons) {
+  const base = `http://127.0.0.1:${odPort || 8765}`;
+  let profiles;
+  try { const r = await fetch(base + '/api/profiles'); if (!r.ok) throw new Error('HTTP ' + r.status); profiles = (await r.json()).profiles; }
+  catch (e) { return { ok: false, error: `Couldn't reach OpenDeck at ${base} (${e.message}). Is the OpenDeck server running on this PC?` }; }
+  const cols = 4, rows = Math.min(8, Math.max(1, Math.ceil(buttons.length / cols)));
+  const page = { id: 'dummytuber', name: 'DummyTuber', rows, cols, buttons: buttons.slice(0, rows * cols).map((b, i) => ({
+    id: 'dt_' + i, row: Math.floor(i / cols), col: i % cols, label: b.label, icon: b.icon || '🎭', color: b.color || '#F2C21B',
+    action: { type: 'webhook', url: b.url, method: 'POST', body: b.body } })) };
+  profiles = profiles.filter((p) => p.id !== 'dummytuber').concat([page]);
+  try {
+    const r = await fetch(base + '/api/profiles', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profiles }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+    return { ok: true, buttons: page.buttons.length };
+  } catch (e) { return { ok: false, error: 'OpenDeck refused the page: ' + e.message }; }
+}
+
+// ------------------------------------------------------------ wiring
+function init({ ipcMain, userData, sendToPage, runAction }) {
+  send = sendToPage; runInPage = runAction;
+  loadStore(userData);
+  ipcMain.handle('integ:get', () => ({ status, controlPort: store.controlPort || 18765, controlAllowLan: !!store.controlAllowLan, controlToken: secret('controlToken'),
+    twitchClientId: store.twitchClientId || '', twitchSignedIn: !!secret('twitchAccess'), discordPrefix: store.discordPrefix || '!', discordChannel: store.discordChannel || '',
+    discordHasToken: !!secret('discordToken'), discordHasWebhook: !!secret('discordWebhook'), openDeckPort: store.openDeckPort || 8765 }));
+  ipcMain.handle('integ:control', (_e, on, port, token, lan) => (on ? startControl(port, token, lan) : (stopControl(), { ok: true })));
+  ipcMain.handle('integ:twitchSignIn', (_e, clientId) => twitchSignIn(clientId).catch((e) => { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; }));
+  ipcMain.handle('integ:twitchConnect', () => twitchConnect());
+  ipcMain.handle('integ:twitchStop', (_e, signOut) => twitchStop(signOut));
+  ipcMain.handle('integ:twitchRewards', () => twitchRewards());
+  ipcMain.handle('integ:discordConnect', (_e, token, prefix, channel) => { store.discordChannel = channel || ''; saveStore(); return discordConnect(token, prefix); });
+  ipcMain.handle('integ:discordStop', () => discordStop());
+  ipcMain.handle('integ:discordWebhook', (_e, url) => { setSecret('discordWebhook', url || ''); return { ok: true }; });
+  ipcMain.handle('integ:discordPost', (_e, text, png) => discordPost(text, png));
+  ipcMain.handle('integ:openDeckAdd', (_e, port, buttons) => { store.openDeckPort = port; saveStore(); return openDeckAddPage(port, buttons); });
+  // start what was on last time
+  startControl(store.controlPort || 18765, secret('controlToken'), !!store.controlAllowLan);
+  if (store.twitchAuto && secret('twitchAccess')) twitchConnect();
+  if (store.discordAuto && secret('discordToken')) discordConnect();
+  ipcMain.handle('integ:auto', (_e, k, v) => { store[k] = !!v; saveStore(); });
+}
+module.exports = { init, URLS };
