@@ -182,9 +182,9 @@
 
   <details id="integDetails">
     <summary>Stream integrations</summary>
-    <div id="integNote" class="hint" style="display:none">Twitch, Discord, Stream Deck and OpenDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
+    <div id="integNote" class="hint" style="display:none">Twitch, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
     <div id="integNet">
-      <div class="ed-sec">Control API</div><div class="hint">Stream Deck, OpenDeck and scripts send actions here.</div>
+      <div class="ed-sec">Control API</div><div class="hint">Stream Deck, DummyDeck and scripts send actions here.</div>
       <div class="row ig"><label>Port</label><input id="ctlPort" size="6" value="18765"><label>Token</label><input id="ctlToken" size="10" placeholder="optional"><label><input type="checkbox" id="ctlLan"> Allow other devices</label><button id="ctlGo">Restart</button></div>
       <div class="hint" id="ctlSt"></div>
       <div class="ed-sec">Twitch</div>
@@ -195,9 +195,11 @@
       <div class="row ig"><label>Channel ID</label><input id="dcChan" size="18" placeholder="any channel"><button id="dcGo">Connect</button></div>
       <div class="row ig"><label>Webhook</label><input id="dcHook" type="password" size="22" placeholder="for posting (optional)"><button id="dcHookSave">Save</button><button id="dcTest">Post snapshot</button></div>
       <div class="hint" id="dcSt"></div>
-      <div class="ed-sec">Stream Deck and OpenDeck</div>
+      <div class="ed-sec">Stream Deck and DummyDeck</div>
       <div class="row"><button id="sdInstall">Install Elgato Stream Deck plugin</button></div>
-      <div class="row ig"><label>OpenDeck port</label><input id="odPort" size="6" value="8765"><button id="odAdd">Add DummyTuber page to OpenDeck</button></div>
+      <div class="row ig"><label>DummyDeck port</label><input id="odPort" size="6" value="8790"><label>PIN</label><input id="odPin" type="password" size="7" maxlength="6" inputmode="numeric" placeholder="6 digits"></div>
+      <div class="row"><button id="odAdd">Add DummyTuber page to DummyDeck</button></div>
+      <div class="hint">The PIN is shown where DummyDeck runs (its terminal, or Config Studio on this PC). It is saved after the first add.</div>
       <div class="hint" id="odSt"></div>
     </div>
     <div class="ed-sec">Rules: when this happens, do that</div>
@@ -1108,7 +1110,7 @@ function reactionOffsets(dt) {
 }
 
 // ------------------------------------------------------------------ actions: one runner for the control API, Stream
-// Deck / OpenDeck buttons and Twitch / Discord rules
+// Deck / DummyDeck buttons and Twitch / Discord rules
 const timers = {};
 function setExpr(name, on) {
   const e = expressions.find((x) => x.name.toLowerCase() === String(name).toLowerCase());
@@ -1302,7 +1304,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   B.onTwitchCode((c) => { $('#twSt').textContent = `Twitch: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
   B.get().then((g) => {
     $('#ctlPort').value = g.controlPort; $('#ctlToken').value = g.controlToken || ''; $('#ctlLan').checked = g.controlAllowLan;
-    $('#twId').value = g.twitchClientId; $('#dcPrefix').value = g.discordPrefix; $('#dcChan').value = g.discordChannel; $('#odPort').value = g.openDeckPort;
+    $('#twId').value = g.twitchClientId; $('#dcPrefix').value = g.discordPrefix; $('#dcChan').value = g.discordChannel; $('#odPort').value = g.deckPort; if (g.deckHasPin) $('#odPin').placeholder = '(saved)';
     if (g.discordHasWebhook) $('#dcHook').placeholder = '(saved)';
     if (!g.discordHasToken) $('#dcToken').placeholder = 'paste bot token';
     showStatus(g.status);
@@ -1335,8 +1337,11 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     Object.keys(REACTIONS).forEach((n) => btns.push(Object.assign({ label: n.replace('_', ' ').replace(/^./, (c) => c.toUpperCase()), icon: icons[n] || '✨', color: '#2C2F37' }, url('reaction', { name: n }))));
     btns.push(Object.assign({ label: 'Center', icon: '🎯', color: '#5B6170' }, url('center')));
     btns.push(Object.assign({ label: 'Green', icon: '🟩', color: '#1E7D3A' }, url('background', { mode: 'green' })));
-    const r = await B.openDeckAdd(+$('#odPort').value || 8765, btns);
-    $('#odSt').textContent = r.ok ? `OpenDeck: added a "DummyTuber" page with ${r.buttons} buttons.` : 'OpenDeck: ' + r.error;
+    const r = await B.deckAdd(+$('#odPort').value || 8790, $('#odPin').value.trim(), btns);
+    if (r.ok) { $('#odPin').value = ''; $('#odPin').placeholder = '(saved)'; }
+    $('#odSt').textContent = r.ok
+      ? `DummyDeck: added a "DummyTuber" page with ${r.buttons} buttons${r.native ? ' (expressions light up on your phone while on)' : ''}.`
+      : 'DummyDeck: ' + r.error;
   };
 })();
 

@@ -14,12 +14,12 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `main.js` | Electron main process: window, local server, menus, data folder, IPC |
 | `preload.js` | The only bridge from the page to Node (`trackerBridge`, `integBridge`) |
 | `trackers_main.js` | Network trackers: VTube Studio phone app, iFacialMocap, VMC (OSC), OpenSeeFace |
-| `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), OpenDeck page setup |
+| `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
 | `browser/` | Python server and start scripts for the no-install browser version |
 | `tools/model_pipeline/` | Python reference versions of the moc3 writer (`moc3lib.py`) and the rig builder (`build13.py`). `rig_builder.js` is checked against them so both produce the same rig |
-| `OPENDECK_INTEGRATION.md` | How DummyTuber and OpenDeck talk to each other |
+| `DUMMYDECK_INTEGRATION.md` | How DummyTuber and DummyDeck (formerly OpenDeck) talk to each other |
 
 ## Run from source
 Needs Node.js 20 or newer.
