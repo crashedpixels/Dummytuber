@@ -1,5 +1,5 @@
 // DummyTuber integrations (Electron main process):
-//  - Control API: a small local HTTP API (default http://127.0.0.1:18765) that Stream Deck, OpenDeck, Streamer.bot,
+//  - Control API: a small local HTTP API (default http://127.0.0.1:18765) that Stream Deck, DummyDeck, Streamer.bot,
 //    Touch Portal etc. can call to trigger expressions, motions and more. Actions run in the page (renderer).
 //  - Twitch: Device Code sign-in, then EventSub over WebSocket for channel point redemptions, chat commands,
 //    follows, subs, gift subs, bits and raids.
@@ -49,7 +49,7 @@ function startControl(port, token, allowLan) {
       const url = new URL(req.url, 'http://x');
       const tok = secret('controlToken');
       const given = req.headers['x-dummytuber-token'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
-      // A web page open in any browser could otherwise poke this port; tools (Stream Deck, OpenDeck, curl) send no Origin.
+      // A web page open in any browser could otherwise poke this port; tools (Stream Deck, DummyDeck, curl) send no Origin.
       const origin = req.headers.origin;
       const site = req.headers['sec-fetch-site'];       // browsers send no Origin on plain GETs (e.g. an <img> link), but do send this
       if (!tok && req.method === 'GET' && site && site !== 'none' && site !== 'same-origin' && !(origin === 'null' || /^(file|streamdeck):/.test(origin || ''))) return reply(403, { ok: false, error: 'Requests from web pages need a token (set one in Stream integrations)' });
@@ -244,31 +244,73 @@ async function discordPost(text, pngBase64) {
   } catch (e) { return { ok: false, error: e.message }; }
 }
 
-// ------------------------------------------------------------ OpenDeck (add a DummyTuber page via its local REST API)
-async function openDeckAddPage(odPort, buttons) {
-  const base = `http://127.0.0.1:${odPort || 8765}`;
-  let profiles;
-  try { const r = await fetch(base + '/api/profiles'); if (!r.ok) throw new Error('HTTP ' + r.status); profiles = (await r.json()).profiles; }
-  catch (e) { return { ok: false, error: `Couldn't reach OpenDeck at ${base} (${e.message}). Is the OpenDeck server running on this PC?` }; }
+// ------------------------------------------------------------ DummyDeck (formerly OpenDeck): add a DummyTuber page
+// DummyDeck's REST API needs its 6-digit pairing PIN on every call (X-DummyDeck-Pin), including from this PC.
+// Buttons are native "dummytuber" actions, so they light up on the phone while an expression is on.
+// Older servers without integrations get plain webhook buttons instead.
+const DECK_DEFAULT_PORT = 8790;
+async function deckCall(base, pin, method, route, body) {
+  const headers = { 'X-DummyDeck-Pin': pin || '' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const r = await fetch(base + route, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  let j = {}; try { j = await r.json(); } catch (e) { /* not JSON */ }
+  return { status: r.status, ok: r.ok, json: j };
+}
+function deckError(res) {
+  if (res.status === 401) return 'DummyDeck wants its 6-digit PIN (shown in its terminal and in Config Studio). Check the PIN field.';
+  if (res.status === 429) return (res.json && res.json.error) || 'Too many wrong PINs; wait a bit and try again.';
+  return (res.json && res.json.error) || 'HTTP ' + res.status;
+}
+async function deckAddPage(deckPort, pin, buttons, control) {
+  const base = `http://127.0.0.1:${deckPort || DECK_DEFAULT_PORT}`;
+  let res;
+  try { res = await deckCall(base, pin, 'GET', '/api/profiles'); }
+  catch (e) { return { ok: false, error: `Couldn't reach DummyDeck at ${base} (${e.message}). Is the DummyDeck server running on this PC?` }; }
+  if (!res.ok) return { ok: false, error: deckError(res) };
+  let profiles = res.json.profiles || [];
+
+  // Point DummyDeck's DummyTuber integration at this Control API (same PC), so native buttons work.
+  let native = false;
+  try {
+    const cur = await deckCall(base, pin, 'GET', '/api/integrations/dummytuber');
+    if (cur.ok) {
+      const settings = { host: '127.0.0.1', port: control.port };
+      if (control.token) settings.token = control.token;
+      const put = await deckCall(base, pin, 'PUT', '/api/integrations/dummytuber', { enabled: true, settings });
+      native = put.ok;
+    }
+  } catch (e) { native = false; }
+
   const cols = 4, rows = Math.min(8, Math.max(1, Math.ceil(buttons.length / cols)));
+  const actionFor = (b) => {
+    if (native) {
+      const { type, ...rest } = b.body;
+      return Object.assign({ type: 'dummytuber', op: type }, type === 'expression' ? { mode: 'toggle' } : {}, rest);
+    }
+    const q = control.token ? '?token=' + encodeURIComponent(control.token) : '';
+    return { type: 'webhook', url: `http://127.0.0.1:${control.port}/api/action${q}`, method: 'POST', body: b.body };
+  };
   const page = { id: 'dummytuber', name: 'DummyTuber', rows, cols, buttons: buttons.slice(0, rows * cols).map((b, i) => ({
     id: 'dt_' + i, row: Math.floor(i / cols), col: i % cols, label: b.label, icon: b.icon || '🎭', color: b.color || '#F2C21B',
-    action: { type: 'webhook', url: b.url, method: 'POST', body: b.body } })) };
+    action: actionFor(b) })) };
   profiles = profiles.filter((p) => p.id !== 'dummytuber').concat([page]);
   try {
-    const r = await fetch(base + '/api/profiles', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profiles }) });
-    const j = await r.json(); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-    return { ok: true, buttons: page.buttons.length };
-  } catch (e) { return { ok: false, error: 'OpenDeck refused the page: ' + e.message }; }
+    const put = await deckCall(base, pin, 'PUT', '/api/profiles', { profiles });
+    if (!put.ok) throw new Error(deckError(put));
+    return { ok: true, buttons: page.buttons.length, native };
+  } catch (e) { return { ok: false, error: 'DummyDeck refused the page: ' + e.message }; }
 }
 
 // ------------------------------------------------------------ wiring
 function init({ ipcMain, userData, sendToPage, runAction }) {
   send = sendToPage; runInPage = runAction;
   loadStore(userData);
+  // OpenDeck was renamed DummyDeck and moved from port 8765 to 8790.
+  if (store.openDeckPort !== undefined) { if (!store.deckPort && store.openDeckPort !== 8765) store.deckPort = store.openDeckPort; delete store.openDeckPort; saveStore(); }
   ipcMain.handle('integ:get', () => ({ status, controlPort: store.controlPort || 18765, controlAllowLan: !!store.controlAllowLan, controlToken: secret('controlToken'),
     twitchClientId: store.twitchClientId || '', twitchSignedIn: !!secret('twitchAccess'), discordPrefix: store.discordPrefix || '!', discordChannel: store.discordChannel || '',
-    discordHasToken: !!secret('discordToken'), discordHasWebhook: !!secret('discordWebhook'), openDeckPort: store.openDeckPort || 8765 }));
+    discordHasToken: !!secret('discordToken'), discordHasWebhook: !!secret('discordWebhook'), deckPort: store.deckPort || DECK_DEFAULT_PORT,
+    deckHasPin: !!secret('deckPin') }));
   ipcMain.handle('integ:control', (_e, on, port, token, lan) => (on ? startControl(port, token, lan) : (stopControl(), { ok: true })));
   ipcMain.handle('integ:twitchSignIn', (_e, clientId) => twitchSignIn(clientId).catch((e) => { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; }));
   ipcMain.handle('integ:twitchConnect', () => twitchConnect());
@@ -278,11 +320,14 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   ipcMain.handle('integ:discordStop', () => discordStop());
   ipcMain.handle('integ:discordWebhook', (_e, url) => { setSecret('discordWebhook', url || ''); return { ok: true }; });
   ipcMain.handle('integ:discordPost', (_e, text, png) => discordPost(text, png));
-  ipcMain.handle('integ:openDeckAdd', (_e, port, buttons) => { store.openDeckPort = port; saveStore(); return openDeckAddPage(port, buttons); });
+  ipcMain.handle('integ:deckAdd', (_e, port, pin, buttons) => {
+    store.deckPort = port; if (pin) setSecret('deckPin', pin); saveStore();
+    return deckAddPage(port, pin || secret('deckPin'), buttons, { port: store.controlPort || 18765, token: secret('controlToken') });
+  });
   // start what was on last time
   startControl(store.controlPort || 18765, secret('controlToken'), !!store.controlAllowLan);
   if (store.twitchAuto && secret('twitchAccess')) twitchConnect();
   if (store.discordAuto && secret('discordToken')) discordConnect();
   ipcMain.handle('integ:auto', (_e, k, v) => { store[k] = !!v; saveStore(); });
 }
-module.exports = { init, URLS };
+module.exports = { init, URLS, deckAddPage };

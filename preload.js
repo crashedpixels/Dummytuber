@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld('integBridge', {
   discordStop: () => ipcRenderer.invoke('integ:discordStop'),
   discordWebhook: (url) => ipcRenderer.invoke('integ:discordWebhook', url),
   discordPost: (text, png) => ipcRenderer.invoke('integ:discordPost', text, png),
-  openDeckAdd: (port, buttons) => ipcRenderer.invoke('integ:openDeckAdd', port, buttons),
+  deckAdd: (port, pin, buttons) => ipcRenderer.invoke('integ:deckAdd', port, pin, buttons),
   installStreamDeck: () => ipcRenderer.invoke('integ:installStreamDeck'),
   auto: (k, v) => ipcRenderer.invoke('integ:auto', k, v),
   onStatus: (cb) => ipcRenderer.on('integ:status', (_e, s) => cb(s)),

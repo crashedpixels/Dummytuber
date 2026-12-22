@@ -16,12 +16,12 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `trackers_main.js` | Network trackers: VTube Studio phone app, iFacialMocap, VMC (OSC), OpenSeeFace, plus the Kinect |
 | `kinect_main.js`, `tools/kinect_tracker.py` | Xbox Kinect v1 / v2 body tracking: the Python helper reads the skeleton (Windows SDKs, OpenNI2 + NiTE2, or a demo) and the manager turns it into body data. Setup: `KINECT.md` |
 | `sidecar.js` | Starts DummyTuber's Python helpers and reads their JSON-line output |
-| `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), OpenDeck page setup |
+| `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
 | `browser/` | Python server and start scripts for the no-install browser version |
 | `tools/model_pipeline/` | Python reference versions of the moc3 writer (`moc3lib.py`) and the rig builder (`build13.py`). `rig_builder.js` is checked against them so both produce the same rig |
-| `OPENDECK_INTEGRATION.md` | How DummyTuber and OpenDeck talk to each other |
+| `DUMMYDECK_INTEGRATION.md` | How DummyTuber and DummyDeck (formerly OpenDeck) talk to each other |
 
 ## Run from source
 Needs Node.js 20 or newer.
