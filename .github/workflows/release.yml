@@ -1,16 +1,23 @@
 # Builds DummyTuber and publishes a GitHub Release.
-#   Release:  bump "version" in package.json, commit, then push a tag that matches it:
-#               git tag v1.0.14 && git push origin v1.0.14
+#   Release, either way:
+#     - on GitHub: Releases > Draft a new release > new tag "v1.0.14" (matching package.json) > Publish release;
+#       the AppImage and exe are attached a few minutes later
+#     - or from a terminal: git tag v1.0.14 && git push origin v1.0.14
 #   Test build without releasing: Actions > Build and release > Run workflow (the files land under the run's Artifacts).
 name: Build and release
 
 on:
   push:
     tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
 
 jobs:
   build:

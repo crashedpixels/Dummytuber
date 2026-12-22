@@ -33,9 +33,9 @@ npm start
 ```
 
 ## Releases
-GitHub builds the Linux AppImage and the Windows exe and publishes them as a release whenever a version tag is pushed (`.github/workflows/release.yml`):
+GitHub builds the Linux AppImage and the Windows exe and attaches them to a release (`.github/workflows/release.yml`):
 1. Set `"version"` in `package.json` (for example `1.0.14`) and commit.
-2. Tag and push:
+2. On GitHub, open **Releases**, **Draft a new release**, create the tag `v1.0.14` and press **Publish release**. Or tag and push from a terminal:
 ```bash
 git tag v1.0.14
 ```
