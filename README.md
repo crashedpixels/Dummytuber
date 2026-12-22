@@ -32,6 +32,18 @@ npm install
 npm start
 ```
 
+## Releases
+GitHub builds the Linux AppImage and the Windows exe and publishes them as a release whenever a version tag is pushed (`.github/workflows/release.yml`):
+1. Set `"version"` in `package.json` (for example `1.0.14`) and commit.
+2. Tag and push:
+```bash
+git tag v1.0.14
+```
+```bash
+git push origin main v1.0.14
+```
+The release appears under **Releases** a few minutes later. To test a build without releasing, run the workflow from the **Actions** tab; the files are attached to the run.
+
 ## Build the desktop apps
 ```bash
 npm run dist:linux
