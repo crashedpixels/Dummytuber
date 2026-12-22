@@ -149,14 +149,14 @@ export function build(project, opts = {}) {
     const ax = c.ParamAngleX / 30, ay = c.ParamAngleY / 30, R = HEAD_RECT, W_ = R.x1 - R.x0, H_ = R.y1 - R.y0;
     return R.norm(R.grid(N_HEAD)).map(([U, V]) => {
       const band = 0.75 + 0.25 * Math.sin(Math.PI * V);
-      const dU = ax * (0.13 * Math.sin(Math.PI * U) * band + 0.025) - ay * 0.012 * (U - 0.5) * (0.5 - V) * 2;
-      const dV = -ay * (0.022 * Math.sin(Math.PI * V) + 0.008) + ax * 0.006 * Math.sin(Math.PI * U) * (V - 0.5) * 2;
+      const dU = ax * (0.17 * Math.sin(Math.PI * U) * band + 0.06) - ay * 0.03 * (U - 0.5) * (0.5 - V) * 2;
+      const dV = -ay * (0.06 * Math.sin(Math.PI * V) + 0.035) + ax * 0.012 * Math.sin(Math.PI * U) * (V - 0.5) * 2;
       return [R.x0 + (U + dU) * W_, R.y0 + (V + dV) * H_];
     });
   };
   const faceWarp = (c) => {
     const ax = c.ParamAngleX / 30, ay = c.ParamAngleY / 30, R = FACE_RECT, W_ = R.x1 - R.x0, H_ = R.y1 - R.y0;
-    return R.norm(R.grid(N_FACE)).map(([U, V]) => [R.x0 + (U + ax * 0.025 * Math.sin(Math.PI * U)) * W_, R.y0 + (V - ay * (0.06 * Math.sin(Math.PI * V) + 0.01)) * H_]);
+    return R.norm(R.grid(N_FACE)).map(([U, V]) => [R.x0 + (U + ax * 0.07 * Math.sin(Math.PI * U)) * W_, R.y0 + (V - ay * (0.10 * Math.sin(Math.PI * V) + 0.02)) * H_]);
   };
   const SH = { R: ANC.SHOULDER_R, L: ANC.SHOULDER_L }, EL = { R: ANC.ELBOW_R, L: ANC.ELBOW_L };
   const neckL = ORDER.filter((n) => ATTACH[n] === 'neck');
@@ -164,7 +164,7 @@ export function build(project, opts = {}) {
   const neckWarp = (c) => {
     const P = NECK_RECT.grid(N_NECK);
     const hw = bilinear(headWarp(c), N_HEAD, HEAD_RECT, P);
-    const hp = rot(hw, NECK, 0.3 * c.ParamAngleZ);
+    const hp = rot(hw, NECK, 0.55 * c.ParamAngleZ);
     const top = CHIN_Y - 10 * S_, bot = CHIN_Y + 330 * S_;
     return P.map(([x, y], i) => {
       const t = Math.pow(smooth((bot - y) / (bot - top)), 0.8) * smooth((330 * S_ - Math.abs(x - FCX)) / (150 * S_));
@@ -193,7 +193,7 @@ export function build(project, opts = {}) {
   const bodyRot = (c) => rot(BROT_RECT.grid(N_ROT), HIP, 0.5 * c.ParamBodyAngleZ);
   const headRot = (c) => {
     const p = bilinear(bodyWarp(c), N_BODY, BODY_RECT, [NECK])[0], dx = p[0] - NECK[0], dy = p[1] - NECK[1];
-    return rot(HROT_RECT.grid(N_ROT), NECK, 0.3 * c.ParamAngleZ + 0.15 * c.ParamBodyAngleX).map(([x, y]) => [x + dx, y + dy]);
+    return rot(HROT_RECT.grid(N_ROT), NECK, 0.55 * c.ParamAngleZ + 0.15 * c.ParamBodyAngleX).map(([x, y]) => [x + dx, y + dy]);
   };
   const armRot = (s, sign) => (c) => rot(ARM_RECT[s].grid(N_ROT), SH[s], sign * ARM_DEG * c['ParamArm' + s + 'A']);
   const farmRot = (s, sign) => (c) => rot(FARM_RECT[s].grid(N_ROT), EL[s], sign * FARM_DEG * c['ParamArm' + s + 'B']);

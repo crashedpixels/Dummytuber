@@ -4,6 +4,8 @@
 //   body: { torso: { yaw, pitch, roll }, arms: { L: { up, low }, R: { up, low } } }   (L/R = the person's own sides;
 //         up = upper arm swung out from hanging, degrees; low = elbow bend relative to the upper arm, degrees)
 const dgram = require('dgram');
+const path = require('path');
+const { KinectManager } = require('./kinect_main');
 
 const SOURCES = {};          // id -> { sock, timer, opts, frames, last }
 let emit = () => {};
@@ -115,10 +117,14 @@ function vtsPhoneSource(id, opts) {
     },
     onPacket(buf) {
       let j; try { j = JSON.parse(buf.toString('utf8')); } catch (e) { return {}; }
-      if (!j || j.FaceFound === false || !j.Rotation) return {};     // (also skips our own request packets)
+      if (!j || j.messageType) return {};                            // our own request echoed back
+      const g = (k) => j[k] ?? j[k[0].toLowerCase() + k.slice(1)];   // accept Rotation or rotation, etc.
+      const r = g('Rotation'), found = g('FaceFound');
+      if (!r) return { info: 'no-rotation' };
+      if (found === false) return { info: 'no-face' };
       const bs = {};
-      for (const b of j.BlendShapes || []) bs[arkitName(b.k)] = b.v;
-      const r = j.Rotation || {}, p = j.Position || {};
+      for (const b of g('BlendShapes') || []) bs[arkitName(b.k ?? b.name ?? b.n)] = b.v ?? b.value;
+      const p = g('Position') || {};
       return { face: { yaw: r.y || 0, pitch: r.x || 0, roll: r.z || 0, x: p.x || 0, y: p.y || 0, bs } };
     },
   };
@@ -179,17 +185,26 @@ function osfSource(id, opts) {
 const KINDS = { vmc: vmcSource, vtsphone: vtsPhoneSource, ifm: ifmSource, osf: osfSource };
 const DEFAULT_PORT = { vmc: 39539, vtsphone: 21412, ifm: 49983, osf: 11573 };
 
+// Kinect: a Python helper program instead of a UDP port (see kinect_main.js)
+let kinect = null;
+function kinectMgr() {
+  if (!kinect) kinect = new KinectManager({ scriptPath: path.join(__dirname, 'tools', 'kinect_tracker.py'), onFrame: (f) => emit('kinect', f) });
+  return kinect;
+}
+
 function start(id, kind, opts) {
   stop(id);
+  if (kind === 'kinect') { SOURCES[id] = { kinect: true }; return Promise.resolve(kinectMgr().start(opts || {})); }
   opts = Object.assign({ port: DEFAULT_PORT[kind] }, opts || {});
   const src = KINDS[kind](id, opts);
   const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
   const S = SOURCES[id] = { sock, src, opts, count: 0, last: 0, timer: null };
-  sock.on('message', (buf) => {
+  sock.on('message', (buf, rinfo) => {
     let frame;
     try { frame = src.onPacket(buf); } catch (e) { return; }
-    S.count++; S.last = Date.now();
-    if (frame && (frame.face || frame.body)) emit(id, frame);
+    S.count++; S.last = Date.now(); S.from = rinfo && rinfo.address;
+    if (frame && frame.info) { S.info = frame.info; S.infoAt = Date.now(); }
+    if (frame && (frame.face || frame.body)) { S.faces = (S.faces || 0) + 1; emit(id, frame); }
   });
   return new Promise((ok) => {
     sock.on('error', (e) => { emit(id, { error: e.code === 'EADDRINUSE' ? `Port ${opts.port} is already in use by another app` : e.message }); stop(id); ok({ ok: false, error: e.message }); });
@@ -201,12 +216,16 @@ function start(id, kind, opts) {
 }
 function stop(id) {
   const S = SOURCES[id]; if (!S) return;
+  if (S.kinect) { kinectMgr().stop(); delete SOURCES[id]; return; }
   clearInterval(S.timer); try { S.sock.close(); } catch (e) { /* closed */ }
   delete SOURCES[id];
 }
 function status() {
   const out = {};
-  for (const [id, S] of Object.entries(SOURCES)) out[id] = { port: S.opts.port, packets: S.count, lastMs: S.last ? Date.now() - S.last : null };
+  for (const [id, S] of Object.entries(SOURCES)) if (S.kinect) {
+    const k = kinectMgr().getStatus();
+    out[id] = { kinect: true, running: k.running, packets: k.frames, faces: k.bodies, info: null, lastMs: k.lastMs, msg: k.error ? k.error + (k.hint ? ' ' + k.hint : '') : k.message };
+  } else out[id] = { port: S.opts.port, packets: S.count, faces: S.faces || 0, from: S.from || null, info: S.infoAt && Date.now() - S.infoAt < 3000 ? S.info : null, lastMs: S.last ? Date.now() - S.last : null };
   return out;
 }
-module.exports = { start, stop, status, setEmitter: (f) => { emit = f; }, oscParse, DEFAULT_PORT };
+module.exports = { start, stop, status, stopAll: () => Object.keys(SOURCES).forEach(stop), setEmitter: (f) => { emit = f; }, oscParse, DEFAULT_PORT };

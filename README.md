@@ -13,7 +13,9 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `app/defaults/` | The CrashDummyVillain model and its rig project (layers and edits), copied into the user's data folder on first start |
 | `main.js` | Electron main process: window, local server, menus, data folder, IPC |
 | `preload.js` | The only bridge from the page to Node (`trackerBridge`, `integBridge`) |
-| `trackers_main.js` | Network trackers: VTube Studio phone app, iFacialMocap, VMC (OSC), OpenSeeFace |
+| `trackers_main.js` | Network trackers: VTube Studio phone app, iFacialMocap, VMC (OSC), OpenSeeFace, plus the Kinect |
+| `kinect_main.js`, `tools/kinect_tracker.py` | Xbox Kinect v1 / v2 body tracking: the Python helper reads the skeleton (Windows SDKs, OpenNI2 + NiTE2, or a demo) and the manager turns it into body data. Setup: `KINECT.md` |
+| `sidecar.js` | Starts DummyTuber's Python helpers and reads their JSON-line output |
 | `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), OpenDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |

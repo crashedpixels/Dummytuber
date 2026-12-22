@@ -6,7 +6,7 @@ LAYER_DIR comes from layers3.py (cropped layer PNGs + layers.json with canvas of
 import json, math, os, sys
 import numpy as np
 from PIL import Image, ImageFilter
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, '/tmp/claude-0/s/976302173203/scratchpad/work')
 import moc3lib as M
 
 LAYER_DIR, OUT = sys.argv[1], sys.argv[2]
@@ -135,8 +135,8 @@ def head_warp_pts(c):
     # the whole head turns: its middle (face, target mark, seams) swings toward the turn, the near side squeezes,
     # the far side widens, and the outline leans a little; strongest at the face's height, less at the crown and chin
     band = 0.75 + 0.25 * np.sin(np.pi * V)
-    dU = ax * (0.13 * np.sin(np.pi * U) * band + 0.025) - ay * 0.012 * (U - 0.5) * (0.5 - V) * 2
-    dV = -ay * (0.022 * np.sin(np.pi * V) + 0.008) + ax * 0.006 * np.sin(np.pi * U) * (V - 0.5) * 2
+    dU = ax * (0.17 * np.sin(np.pi * U) * band + 0.06) - ay * 0.03 * (U - 0.5) * (0.5 - V) * 2
+    dV = -ay * (0.06 * np.sin(np.pi * V) + 0.035) + ax * 0.012 * np.sin(np.pi * U) * (V - 0.5) * 2
     dU2 = 0
     W_, H_ = HEAD_RECT.x1 - HEAD_RECT.x0, HEAD_RECT.y1 - HEAD_RECT.y0
     return np.stack([HEAD_RECT.x0 + (U + dU + dU2) * W_, HEAD_RECT.y0 + (V + dV) * H_], 1)
@@ -148,8 +148,8 @@ def face_warp_pts(c):
     n = FACE_RECT.norm(P)
     U, V = n[:, 0], n[:, 1]
     # the features slide toward the turn and bunch up on the far side (a 3D-ish head turn)
-    dU = ax * 0.025 * np.sin(np.pi * U)          # features sit a touch further forward than the shell
-    dV = -ay * (0.06 * np.sin(np.pi * V) + 0.01)
+    dU = ax * 0.07 * np.sin(np.pi * U)           # features sit further forward than the shell
+    dV = -ay * (0.10 * np.sin(np.pi * V) + 0.02)
     W_, H_ = FACE_RECT.x1 - FACE_RECT.x0, FACE_RECT.y1 - FACE_RECT.y0
     return np.stack([FACE_RECT.x0 + (U + dU) * W_, FACE_RECT.y0 + (V + dV) * H_], 1)
 
@@ -163,7 +163,7 @@ NECK_RECT = union_rect(['neck'], 20)
 def neck_warp_pts(c):
     P = NECK_RECT.grid(N_NECK)
     hw = bilinear(head_warp_pts(c), N_HEAD, HEAD_RECT, P)
-    a = np.radians(0.3 * c['ParamAngleZ'])
+    a = np.radians(0.55 * c['ParamAngleZ'])
     q = hw - NECK
     hp = np.stack([q[:, 0] * np.cos(a) - q[:, 1] * np.sin(a), q[:, 0] * np.sin(a) + q[:, 1] * np.cos(a)], 1) + NECK
     top, bot = CHIN_Y - 10.0, CHIN_Y + 330.0      # more of the neck column follows the head
@@ -231,7 +231,7 @@ def bodyrot_pts(c):
 
 def headrot_pts(c):
     disp = bilinear(body_warp_pts(c), N_BODY, BODY_RECT, NECK[None])[0] - NECK
-    return rot_pts(HROT_RECT.grid(N_ROT), NECK, 0.3 * c['ParamAngleZ'] + 0.15 * c['ParamBodyAngleX']) + disp
+    return rot_pts(HROT_RECT.grid(N_ROT), NECK, 0.55 * c['ParamAngleZ'] + 0.15 * c['ParamBodyAngleX']) + disp
 
 
 def arm_pts(s, sign):

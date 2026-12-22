@@ -248,3 +248,4 @@ app.whenReady().then(async () => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => { try { trackers.stopAll(); } catch (e) { /* ignore */ } });
