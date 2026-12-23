@@ -1,11 +1,13 @@
 # DummyTuber: source code
 
-DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the CrashDummyVillain model. It runs the model straight from its `.moc3` file, with its own renderer and no Live2D SDK, and it exports VTube Studio-ready zips.
+DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the CrashDummyVillain model. It also runs 3D models in VRM format (Model > Open 3D model, or drop a .vrm on the window). It runs the model straight from its `.moc3` file, with its own renderer and no Live2D SDK, and it exports VTube Studio-ready zips.
 
 ## Layout
 | Path | What it is |
 |---|---|
 | `app/index.html` | The whole app page: moc3 reader and WebGL renderer, physics, expressions, tracking hub, rig editor UI, rules engine, stream integrations panel |
+| `app/three/vrm_model.js` | 3D models (VRM 0.x and 1.0) through three.js and three-vrm. It takes the same standard parameters as a Live2D model and turns them into head, body and arm bones, blinks, gaze, mouth shapes and expressions, so every tracker, motion and Control API action works on 3D too |
+| `app/vendor/three/` | three.js and @pixiv/three-vrm (MIT) |
 | `app/rig_builder/rig_builder.js` | Builds the rigged `.moc3` and model files from the layer PNGs and `edits.json` (the editor's live rebuild and export use this) |
 | `app/rig_editor/` | Rig editor helpers |
 | `app/tracking/accuracy.js` | Tracking math: One Euro filter, auto-calibration, face geometry, blink stabilizer, body pose |

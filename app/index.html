@@ -12,6 +12,10 @@
   body.hide-ui #stage { right: 0; }
   canvas#gl { width: 100%; height: 100%; display: block; cursor: grab; }
   canvas#gl:active { cursor: grabbing; }
+  canvas#gl3d { position: absolute; inset: 0; width: 100%; height: 100%; display: none; cursor: grab; z-index: 1; }
+  canvas#gl3d:active { cursor: grabbing; }
+  body.is3d canvas#gl { visibility: hidden; }
+  body.is3d canvas#gl3d { display: block; }
   #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 340px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 10px 12px 40px; }
   body.hide-ui #panel { display: none; }
   h1 { font-size: 16px; margin: 2px 0 8px; display: flex; align-items: center; gap: 8px; }
@@ -77,10 +81,10 @@
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="edRef"></canvas><canvas id="gl"></canvas><canvas id="edOverlay"></canvas><div id="edBanner"></div></div>
+<div id="stage"><canvas id="edRef"></canvas><canvas id="gl"></canvas><canvas id="gl3d"></canvas><canvas id="edOverlay"></canvas><div id="edBanner"></div></div>
 <div id="edLeft"><div class="ed-sec" style="margin:10px 10px 4px">Parts (front at top)</div><ul id="edLayers"></ul></div>
 <video id="cam" playsinline muted></video>
-<div id="drop">Drop a model folder (the one with the .model3.json)</div>
+<div id="drop">Drop a model folder (the one with the .model3.json) or a .vrm file</div>
 <div id="toast"></div>
 
 <div id="panel">
@@ -132,7 +136,9 @@
     <summary>Model</summary>
     <div class="row">
       <button id="btnOpen">Open model folder</button>
+      <button id="btnOpen3d" title="A 3D model in VRM format (.vrm)">Open 3D model (.vrm)</button>
       <input id="folder" type="file" webkitdirectory multiple hidden>
+      <input id="file3d" type="file" accept=".vrm,.glb" hidden>
     </div>
     <div class="row hint" id="modelInfo"></div>
   </details>
@@ -253,6 +259,7 @@
   </details>
 </div>
 
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/jsm/","@pixiv/three-vrm":"./vendor/three/three-vrm.module.min.js"}}</script>
 <script type="module">
 // =====================================================================================
 //  DummyTuber: a small VTuber app with its own Live2D (moc3 v1) evaluator and WebGL renderer,
@@ -611,7 +618,9 @@ function drawMesh(model, a, opacity, alphaTest) {
   gl.uniform1f(loc.uOpacity, opacity); gl.uniform1f(loc.uAlphaTest, alphaTest);
   gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
 }
+let lastDt = 1 / 60;
 function render(model) {
+  if (model && model.is3D) { model.render(lastDt, background(), view); return; }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -672,7 +681,7 @@ function installLive(res, textures) {
   liveTextures = true;
   gpu = uploadModel(M, null, textures);
   const first = !model || !physics || model.ids.join() !== M.ids.join();
-  model = M; modelJson = null;
+  model = M; modelJson = null; show3D(false);
   if (physics && !first) physics.model = M; else physics = new Physics(res.physics, M);
   cdi = res.cdi;
   const prev = Object.fromEntries(expressions.map((e) => [e.name, e]));
@@ -703,7 +712,7 @@ async function loadModel(base, jsonName) {
   freeGpu(gpu, liveTextures);
   liveTextures = false;
   gpu = uploadModel(M, images);
-  model = M; modelJson = mj;
+  model = M; modelJson = mj; show3D(false);
   physics = refs.Physics ? new Physics(await readRef(base, refs.Physics, 'json'), M) : null;
   cdi = refs.DisplayInfo ? await readRef(base, refs.DisplayInfo, 'json').catch(() => null) : null;
   expressions = [];
@@ -716,6 +725,26 @@ async function loadModel(base, jsonName) {
   status('Model loaded. ' + (tracking.on ? 'Tracking.' : 'Idle (start the webcam to track your face).'));
   window.dispatchEvent(new Event('model-ready'));
 }
+// ---- 3D models (VRM): same parameters, drawn by three.js on their own canvas
+let vrmModel = null;
+function show3D(on) { document.body.classList.toggle('is3d', on); }
+async function loadVRM(url, label) {
+  status('Loading 3D model...');
+  try {
+    if (!vrmModel) vrmModel = new VRMModel($('#gl3d'));
+    await vrmModel.load(url);
+  } catch (err) { console.error(err); status('3D model failed to load: ' + err.message); return; }
+  model = vrmModel; modelJson = null; physics = null; cdi = { Parameters: vrmModel.ids.map((id) => ({ Id: id, Name: vrmModel.labels[id] })) };
+  expressions = vrmModel.moodNames.map((n) => ({ name: n.charAt(0).toUpperCase() + n.slice(1), vrm: n, data: { Parameters: [], FadeInTime: 0.25, FadeOutTime: 0.25 }, w: 0, on: false }));
+  show3D(true);
+  buildUI();
+  frame('upper');
+  $('#modelInfo').textContent = vrmModel.info() + (label ? ' (' + label + ')' : '');
+  status('3D model loaded. ' + (tracking.on ? 'Tracking.' : 'Idle (start the webcam to track your face).'));
+  window.dispatchEvent(new Event('model-ready'));
+}
+$('#btnOpen3d').onclick = () => $('#file3d').click();
+$('#file3d').onchange = (e) => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f), f.name); e.target.value = ''; };
 $('#btnOpen').onclick = () => $('#folder').click();
 $('#folder').onchange = async (e) => { await openFiles([...e.target.files].map((f) => [f.webkitRelativePath || f.name, f])); };
 async function openFiles(list) {
@@ -738,6 +767,8 @@ addEventListener('drop', async (e) => {
     else entry.createReader().readEntries(async (ents) => { for (const en of ents) await walk(en, path + entry.name + '/'); res(); });
   });
   for (const it of e.dataTransfer.items) { const en = it.webkitGetAsEntry && it.webkitGetAsEntry(); if (en) await walk(en, ''); }
+  const vrmFile = out.find(([p]) => /\.(vrm|glb)$/i.test(p));
+  if (vrmFile) { loadVRM(URL.createObjectURL(vrmFile[1]), vrmFile[1].name); return; }
   if (out.length) openFiles(out);
 });
 
@@ -776,6 +807,7 @@ addEventListener('keydown', (e) => {
 });
 function frame(which) {
   if (!model) return;
+  if (model.is3D) { model.frame(which); view.px3 = 0; view.py3 = 0; view.zoom3 = 1; return; }
   const c = model.m.canvas, H = c.height / c.ppu, Wd = c.width / c.ppu;
   // body bounds from the rendered meshes
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -798,6 +830,14 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', () => { drag = null; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoom *= Math.exp(-e.deltaY * 0.0015); }, { passive: false });
 canvas.addEventListener('dblclick', () => frame('upper'));
+{
+  const c3 = $('#gl3d'); let d3 = null;
+  c3.addEventListener('pointerdown', (e) => { d3 = { x: e.clientX, y: e.clientY, px: view.px3 || 0, py: view.py3 || 0 }; c3.setPointerCapture(e.pointerId); });
+  c3.addEventListener('pointermove', (e) => { if (!d3) return; const s = c3.clientHeight; view.px3 = d3.px + (e.clientX - d3.x) / s; view.py3 = d3.py + (e.clientY - d3.y) / s; });
+  c3.addEventListener('pointerup', () => { d3 = null; });
+  c3.addEventListener('wheel', (e) => { e.preventDefault(); view.zoom3 = Math.min(8, Math.max(0.2, (view.zoom3 || 1) * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
+  c3.addEventListener('dblclick', () => frame('upper'));
+}
 
 // ------------------------------------------------------------------ face tracking (MediaPipe Face Landmarker)
 const tracking = { on: false, landmarker: null, video: $('#cam'), last: null, neutral: null, lastTs: -1, raw: {}, fps: 0 };
@@ -1187,7 +1227,7 @@ async function runAction(a) {
     default: return { ok: false, error: 'Unknown action type: ' + (a.type || '(none)') };
   }
 }
-function snapshotPng() { render(model); return canvas.toDataURL('image/png').split(',')[1]; }
+function snapshotPng() { render(model); return model && model.is3D ? model.snapshot() : canvas.toDataURL('image/png').split(',')[1]; }
 window.DT_runAction = runAction;
 window.DT_reactions = () => Object.keys(REACTIONS);
 if (window.integBridge) window.integBridge.onRun((a) => runAction(a));
@@ -1440,6 +1480,7 @@ function update(dt, nowMs) {
   for (const e of expressions) {
     const fade = (e.on ? e.data.FadeInTime : e.data.FadeOutTime) ?? 0.25;
     e.w = clamp(e.w + (e.on ? 1 : -1) * dt / Math.max(fade, 0.01), 0, 1);
+    if (e.vrm) { if (model.moods) model.moods[e.vrm] = e.w; continue; }   // (a 3D model's own expressions)
     if (e.w <= 0) continue;
     for (const p of e.data.Parameters || []) {
       const cur = model.get(p.Id);
@@ -1456,7 +1497,7 @@ function update(dt, nowMs) {
 }
 let uiTick = 0;
 function loop(now) {
-  const dt = clamp((now - lastT) / 1000, 0, 0.1); lastT = now;
+  const dt = clamp((now - lastT) / 1000, 0, 0.1); lastT = now; lastDt = dt;
   if (!app.manual) { update(dt, now); render(model); }
   if (model && (uiTick++ % 6 === 0) && document.querySelector('#params').closest('details').open) document.querySelectorAll('#params .param').forEach((r) => r._update && r._update());
   requestAnimationFrame(loop);
@@ -1464,11 +1505,13 @@ function loop(now) {
 requestAnimationFrame(loop);
 // deterministic stepping for automated tests: app.manual = true; app.advance(seconds, fps)
 app.advance = (sec, fps = 60) => { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) update(1 / fps, performance.now()); render(model); };
-app.setDemo = (name) => { demo.name = name; demo.t = 0; };
+app.setDemo = (name) => { if (!DEMOS[name]) return false; demo.name = name; demo.t = 0; return true; };
 app.pin = (obj) => { for (const [k, v] of Object.entries(obj)) pinned.set(k, v); };
 app.unpin = () => pinned.clear();
 app.expr = (k) => toggleExpr(k);
 app.frame = frame;
+app.loadVRM = (url) => loadVRM(url, url.split('/').pop());
+app.loadModel = (base, name) => loadModel(base, name);
 
 // ------------------------------------------------------------------ settings persistence
 const SAVE_IDS = ['sensHead', 'smooth', 'sensMouth', 'sensArm', 'camBody', 'faceFrom', 'bodyFrom', 'mirror', 'flipX', 'flipY', 'flipZ', 'autoBlink', 'idle', 'breath', 'physics', 'bgMode', 'bgColor'];
@@ -1479,6 +1522,7 @@ $('#bgMode').onchange();
 
 // ------------------------------------------------------------------ rig editor
 import { startEditor } from './rig_editor/editor.js';
+import { VRMModel } from './three/vrm_model.js';
 import { OneEuro, faceGeometry, stabilizeBlink, makeCalib, eyeOpen, mouthOpen, poseToBody } from './tracking/accuracy.js';
 const editorCtx = {
   view, frame, status, getModel: () => model, installLive, makeTexture, deleteTexture: (t) => gl.deleteTexture(t),
@@ -1495,7 +1539,9 @@ app.editor = editor;
 // ------------------------------------------------------------------ start: try the bundled model
 const params = new URLSearchParams(location.search);
 const startModel = params.get('model') || 'models/CrashDummyVillain/CrashDummyVillain.model3.json';
-if (location.protocol.startsWith('http')) {
+if (location.protocol.startsWith('http') && /\.(vrm|glb)$/i.test(startModel)) {
+  loadVRM(startModel, startModel.split('/').pop()).then(() => { if (params.get('demo')) app.setDemo(params.get('demo')); });
+} else if (location.protocol.startsWith('http')) {
   const base = startModel.slice(0, startModel.lastIndexOf('/') + 1), name = startModel.slice(startModel.lastIndexOf('/') + 1);
   loadModel(base, name).then(() => { if (params.get('demo')) app.setDemo(params.get('demo')); if (params.get('edit')) editor.enter(); })
     .catch((e) => { console.warn(e); status('Open a model folder to begin (Model > Open model folder), or drop it on the window. Or click Edit rig to work on the rig project.'); if (params.get('edit')) editor.enter(); });
