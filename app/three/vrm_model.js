@@ -19,6 +19,22 @@ const PARAMS = [
   ['ParamArmLA', -10, 0, 10, 'Left arm out'], ['ParamArmRA', -10, 0, 10, 'Right arm out'],
   ['ParamArmLB', -10, 0, 10, 'Left elbow'], ['ParamArmRB', -10, 0, 10, 'Right elbow'],
 ];
+// finger curl, 0 = straight, 1 = fist; a relaxed hand rests a little curled
+export const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
+for (const side of ['L', 'R']) for (const f of FINGERS) PARAMS.push(['ParamHand' + side + f, 0, f === 'Thumb' ? 0.15 : 0.25, 1, (side === 'L' ? 'Left ' : 'Right ') + f.toLowerCase()]);
+// how far each joint bends at a full curl (degrees): base, middle, tip
+const CURL = { Thumb: [25, 35, 50], Index: [70, 95, 60], Middle: [75, 95, 60], Ring: [75, 95, 60], Little: [75, 90, 60] };
+const JOINTS = { Thumb: ['Metacarpal', 'Proximal', 'Distal'], Index: ['Proximal', 'Intermediate', 'Distal'], Middle: ['Proximal', 'Intermediate', 'Distal'],
+  Ring: ['Proximal', 'Intermediate', 'Distal'], Little: ['Proximal', 'Intermediate', 'Distal'] };
+// lighting presets: key light (strength, colour, direction), fill (sky/ground ambient), rim, exposure
+export const LIGHT_PRESETS = {
+  Studio: { key: 2.2, keyColor: '#ffffff', az: 25, el: 35, fill: 1.6, sky: '#ffffff', ground: '#6a6a78', rim: 0.9, rimColor: '#ffffff', exposure: 1 },
+  Soft: { key: 1.2, keyColor: '#fff6ea', az: 10, el: 25, fill: 2.4, sky: '#f4f6ff', ground: '#9a9aa8', rim: 0.4, rimColor: '#ffffff', exposure: 1.05 },
+  Dramatic: { key: 3.4, keyColor: '#ffffff', az: 70, el: 30, fill: 0.35, sky: '#8090b0', ground: '#101018', rim: 2.2, rimColor: '#9fc4ff', exposure: 1 },
+  Sunset: { key: 2.6, keyColor: '#ffb070', az: -55, el: 12, fill: 1.0, sky: '#ffcfa0', ground: '#4a3040', rim: 1.6, rimColor: '#ff7a4a', exposure: 1 },
+  Neon: { key: 1.6, keyColor: '#ff3fd2', az: 60, el: 20, fill: 0.7, sky: '#4060ff', ground: '#200830', rim: 2.6, rimColor: '#20e0ff', exposure: 1.1 },
+  Flat: { key: 0.6, keyColor: '#ffffff', az: 0, el: 20, fill: 3.0, sky: '#ffffff', ground: '#ffffff', rim: 0, rimColor: '#ffffff', exposure: 1 },
+};
 // the VRM expressions offered as toggles (whichever the model has)
 const MOODS = ['happy', 'angry', 'sad', 'relaxed', 'surprised'];
 const ARM_REST = 72;            // degrees the arms hang down from the T-pose
@@ -39,11 +55,26 @@ export class VRMModel {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(24, 1, 0.05, 50);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x6a6a78, 1.6));
-    const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(0.8, 1.6, 2.2); this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffffff, 0.9); rim.position.set(-1.5, 1.2, -1.5); this.scene.add(rim);
+    this.fill = new THREE.HemisphereLight(0xffffff, 0x6a6a78, 1.6); this.scene.add(this.fill);
+    this.key = new THREE.DirectionalLight(0xffffff, 2.2); this.scene.add(this.key); this.scene.add(this.key.target);
+    this.rim = new THREE.DirectionalLight(0xffffff, 0.9); this.scene.add(this.rim); this.scene.add(this.rim.target);
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.setLighting(LIGHT_PRESETS.Studio);
     this.clock = 0;
     this.shot = { target: new THREE.Vector3(0, 1.4, 0), height: 1.0 };
+  }
+  // l: { key, keyColor, az, el, fill, sky, ground, rim, rimColor, exposure }; az/el in degrees (az 0 = from the camera)
+  setLighting(l) {
+    this.light = Object.assign({}, this.light || LIGHT_PRESETS.Studio, l);
+    const L = this.light, c = (x) => new THREE.Color().setStyle(x, THREE.SRGBColorSpace);
+    const dir = (az, el, d = 3) => new THREE.Vector3(Math.sin(az * deg) * Math.cos(el * deg) * d, Math.sin(el * deg) * d, Math.cos(az * deg) * Math.cos(el * deg) * d);
+    this.key.intensity = +L.key; this.key.color = c(L.keyColor); this.key.position.copy(dir(+L.az, +L.el)).add(new THREE.Vector3(0, 1.3, 0)); this.key.target.position.set(0, 1.3, 0);
+    // the rim light sits behind the model, opposite the key, a little higher
+    this.rim.intensity = +L.rim; this.rim.color = c(L.rimColor); this.rim.position.copy(dir(+L.az + 180, Math.min(60, +L.el + 15))).add(new THREE.Vector3(0, 1.3, 0)); this.rim.target.position.set(0, 1.3, 0);
+    this.fill.intensity = +L.fill; this.fill.color = c(L.sky); this.fill.groundColor = c(L.ground);
+    this.renderer.toneMappingExposure = +L.exposure;
+    this.renderer.toneMapping = Math.abs(+L.exposure - 1) > 0.01 ? THREE.LinearToneMapping : THREE.NoToneMapping;
+    return this.light;
   }
   get(id) { const i = this.index[id]; return i === undefined ? 0 : this.values[i]; }
   set(id, v) { const i = this.index[id]; if (i !== undefined) this.values[i] = Math.min(this.max[i], Math.max(this.min[i], v)); }
@@ -56,6 +87,7 @@ export class VRMModel {
     if (!vrm) throw new Error('This file has no VRM data (a plain .glb needs a humanoid rig: export it as .vrm)');
     VRMUtils.removeUnnecessaryVertices(gltf.scene);
     VRMUtils.combineSkeletons ? VRMUtils.combineSkeletons(gltf.scene) : VRMUtils.removeUnnecessaryJoints(gltf.scene);
+    this.isVRM0 = !(vrm.meta && vrm.meta.metaVersion === '1');
     VRMUtils.rotateVRM0(vrm);                 // VRM 0.x models face the other way
     vrm.scene.traverse((o) => { o.frustumCulled = false; });
     if (this.vrm) { this.scene.remove(this.vrm.scene); VRMUtils.deepDispose(this.vrm.scene); }
@@ -68,6 +100,9 @@ export class VRMModel {
     const B = (n) => vrm.humanoid.getNormalizedBoneNode(n);
     this.bone = {};
     for (const n of ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm', 'leftHand', 'rightHand', 'leftShoulder', 'rightShoulder']) this.bone[n] = B(n);
+    this.fingers = {};
+    for (const side of ['left', 'right']) for (const f of FINGERS) this.fingers[side + f] = JOINTS[f].map((j) => B(side + f + j));
+    this.hasFingers = Object.values(this.fingers).some((a) => a.some(Boolean));
     this.meta = vrm.meta || {};
     this.evaluate();
     vrm.update(0);
@@ -78,14 +113,17 @@ export class VRMModel {
     let tris = 0, meshes = 0;
     this.vrm.scene.traverse((o) => { if (o.isMesh) { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
     const name = this.meta.name || this.meta.title || 'VRM model';
-    return `${name}: 3D (VRM ${this.meta.metaVersion === '1' ? '1.0' : '0.x'}), ${meshes} meshes, ${Math.round(tris / 1000)}k triangles, ${this.exprNames.length} expressions`;
+    return `${name}: 3D (VRM ${this.meta.metaVersion === '1' ? '1.0' : '0.x'}), ${meshes} meshes, ${Math.round(tris / 1000)}k triangles, ${this.exprNames.length} expressions` + (this.hasFingers ? ', finger bones' : ', no finger bones');
   }
 
   // parameters -> pose and expressions
   evaluate() {
     const v = this.vrm; if (!v) return;
     const g = (id) => this.get(id);
-    const set = (b, x, y, z) => { if (b) b.rotation.set(x, y, z); };
+    // directions below are for VRM 0.x models, which three-vrm turns around to face the camera; that turn reverses
+    // the X and Z axes of their bones, so VRM 1.0 models (which face the camera as they are) get those flipped
+    const k = this.isVRM0 ? 1 : -1;
+    const set = (b, x, y, z) => { if (b) b.rotation.set(x * k, y, z * k); };
     // head and neck share the turn; Live2D AngleX + is the viewer's right, AngleZ + is clockwise on screen
     const ax = g('ParamAngleX') * deg, ay = g('ParamAngleY') * deg, az = g('ParamAngleZ') * deg;
     set(this.bone.neck, ay * 0.4, ax * 0.4, az * 0.4);
@@ -102,6 +140,16 @@ export class VRMModel {
     set(this.bone.leftLowerArm, 0, 12 * deg, -4 * g('ParamArmLB') * deg);
     set(this.bone.rightLowerArm, 0, -12 * deg, 4 * g('ParamArmRB') * deg);
     set(this.bone.leftHand, 0, 0, -8 * deg); set(this.bone.rightHand, 0, 0, 8 * deg);
+    // fingers: each joint bends toward the palm (palms face down in the rest T-pose); the thumb folds across it
+    if (this.hasFingers) for (const [side, sgn, S] of [['left', 1, 'L'], ['right', -1, 'R']]) for (const f of FINGERS) {
+      const c = g('ParamHand' + S + f), bones = this.fingers[side + f];
+      bones.forEach((b, j) => {
+        if (!b) return;
+        const a = CURL[f][j] * c * deg;
+        if (f === 'Thumb') set(b, 0, sgn * a * 0.8, sgn * a * 0.35 * (j === 0 ? 1 : 0.4));
+        else set(b, 0, 0, sgn * a);
+      });
+    }
     // face
     const em = v.expressionManager;
     if (em) {

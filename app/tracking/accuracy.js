@@ -124,3 +124,22 @@ export function poseToBody(lm, wl, aspect = 4 / 3) {
   }
   return { torso: { yaw, pitch: 0, roll }, lean, arms };
 }
+
+// ------------------------------------------------------------ fingers from MediaPipe hands
+// One curl per finger, 0 (straight) to 1 (fist), from the 3D hand landmarks: the bend at each knuckle summed and
+// scaled by how far that finger bends in a full fist. Uses the world landmarks (metres), so it doesn't depend on
+// how big the hand is in the picture.
+const FINGER_PTS = { Thumb: [1, 2, 3, 4], Index: [5, 6, 7, 8], Middle: [9, 10, 11, 12], Ring: [13, 14, 15, 16], Little: [17, 18, 19, 20] };
+const FIST = { Thumb: 1.7, Index: 3.9, Middle: 4.1, Ring: 4.0, Little: 3.8 };      // radians summed over the three joints
+export function handCurls(w) {
+  const sub = (a, b) => [a.x - b.x, a.y - b.y, a.z - b.z];
+  const ang = (u, v) => { const d = u[0] * v[0] + u[1] * v[1] + u[2] * v[2], n = Math.hypot(...u) * Math.hypot(...v); return n > 1e-9 ? Math.acos(Math.max(-1, Math.min(1, d / n))) : 0; };
+  const out = {};
+  for (const [f, [a, b, c, d]] of Object.entries(FINGER_PTS)) {
+    const base = f === 'Thumb' ? sub(w[a], w[0]) : sub(w[a], w[0]);        // wrist to the first joint
+    const s1 = sub(w[b], w[a]), s2 = sub(w[c], w[b]), s3 = sub(w[d], w[c]);
+    const bend = (f === 'Thumb' ? 0 : ang(base, s1)) + ang(s1, s2) + ang(s2, s3);
+    out[f] = Math.max(0, Math.min(1, (bend - 0.15) / (FIST[f] - 0.15)));
+  }
+  return out;
+}

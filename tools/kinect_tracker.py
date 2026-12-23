@@ -156,9 +156,13 @@ def run_k2(args, stop):
                         jt = body.joints[t]
                         st = jt.TrackingState
                         j[name] = [jt.Position.x, jt.Position.y, jt.Position.z, 1.0 if st == 2 else 0.5 if st == 1 else 0.0]
+                    # hand state: 2 open, 3 closed, 4 lasso (anything else: unknown)
+                    j['_hands'] = {'L': {2: 'open', 3: 'closed', 4: 'lasso'}.get(body.hand_left_state),
+                                   'R': {2: 'open', 3: 'closed', 4: 'lasso'}.get(body.hand_right_state)}
                     bodies.append(j)
             b = nearest(bodies)
-            out({'joints': b, 'backend': 'k2'})
+            hands = b.pop('_hands', None) if b else None
+            out({'joints': b, 'hands': hands, 'backend': 'k2'} if hands else {'joints': b, 'backend': 'k2'})
     finally:
         k.close()
 
@@ -238,7 +242,7 @@ def run_demo(args, stop):
         b = a + math.radians(35 + 20 * math.sin(t * 3.2))
         j['elbowL'] = [ex, ey, z, 1]
         j['wristL'] = [ex - 0.25 * math.sin(b), ey - 0.25 * math.cos(b), z, 1]
-        out({'joints': j, 'backend': 'demo'})
+        out({'joints': j, 'hands': {'L': 'closed' if math.sin(t * 1.1) > 0 else 'open', 'R': 'open'}, 'backend': 'demo'})
         time.sleep(1.0 / args.fps)
 
 

@@ -102,6 +102,19 @@ function vmcSource(id, opts) {
         }
         frame.body = { torso: quatEuler(...torso), arms };
       }
+      // fingers: each joint's rotation angle summed and scaled by a full fist (Unity bone names, as VMC sends them)
+      const fingers = {};
+      for (const [side, name] of [['L', 'Left'], ['R', 'Right']]) {
+        const f = {};
+        for (const [fn, fist] of [['Thumb', 1.7], ['Index', 3.9], ['Middle', 4.1], ['Ring', 4.0], ['Little', 3.8]]) {
+          const js = ['Proximal', 'Intermediate', 'Distal'].map((j) => B[name + fn + j]).filter(Boolean);
+          if (!js.length) continue;
+          const bend = js.reduce((a, q) => a + 2 * Math.acos(Math.min(1, Math.abs(q[3]))), 0);
+          f[fn] = clamp(bend / fist, 0, 1);
+        }
+        if (Object.keys(f).length) fingers[side] = f;
+      }
+      if (Object.keys(fingers).length) { frame.body = frame.body || {}; frame.body.fingers = fingers; }
       return frame;
     },
   };

@@ -91,6 +91,16 @@ class KinectManager {
     const flip = this.flipAvg < 0 ? -1 : 1;
     const body = toBody(J, flip, !!(this.opts && this.opts.swap));
     if (!body) return;
+    // Kinect v2 reports each hand as open, closed (fist) or lasso (two fingers out)
+    if (m.hands) {
+      const swap = !!(this.opts && this.opts.swap), fingers = {};
+      for (const [side, st] of Object.entries(m.hands)) {
+        const c = st === 'closed' ? 1 : st === 'open' ? 0 : st === 'lasso' ? null : undefined;
+        if (c === undefined) continue;
+        fingers[swap ? (side === 'L' ? 'R' : 'L') : side] = c === null ? { Thumb: 0.8, Index: 0, Middle: 0, Ring: 1, Little: 1 } : { Thumb: c * 0.8, Index: c, Middle: c, Ring: c, Little: c };
+      }
+      if (Object.keys(fingers).length) body.fingers = fingers;
+    }
     this.st.bodies++;
     this.onFrame({ body });
   }
