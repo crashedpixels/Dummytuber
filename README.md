@@ -19,6 +19,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `kinect_main.js`, `tools/kinect_tracker.py` | Xbox Kinect v1 / v2 body tracking: the Python helper reads the skeleton (Windows SDKs, OpenNI2 + NiTE2, or a demo) and the manager turns it into body data. Setup: `KINECT.md` |
 | `sidecar.js` | Starts DummyTuber's Python helpers and reads their JSON-line output |
 | `obs_output.js` | The OBS browser source: passes each finished pose from the window to the page OBS opens (`?obs=1`) |
+| `emotes_main.js` | Twitch, 7TV, BetterTTV and FrankerFaceZ emotes: finds them in chat and fetches their pictures |
 | `hue_main.js`, `youtube_main.js` | Philips Hue lights for rules, and YouTube live chat events |
 | `integrations_main.js` | Control API, Twitch and YouTube sign-in, Twitch EventSub, Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
@@ -45,6 +46,14 @@ npm start
 - DummyTuber looks once a minute whether you're live, then YouTube sends events as they happen, at most about 5 seconds late.
 - Google's daily limit is enough for about 8 hours of streaming. It is shared by all apps that use the project, so if DummyDeck does too, untick **Follow Super Chats and members** there.
 - **Min money** in a Super Chat rule is in the viewer's own currency.
+
+## Chat emotes
+Press **Add chat emotes** under the rules in **Stream integrations**, and the emotes and emoji people post in chat fall onto your avatar, in the window and in OBS. Moving emotes move.
+
+- **Twitch chat:** Twitch's own emotes plus the global and channel emotes from 7TV, BetterTTV and FrankerFaceZ. They load when Twitch connects, need no extra sign-in, and new ones are picked up within 10 minutes.
+- **YouTube chat:** emoji, and 7TV and BetterTTV emotes if your YouTube channel is set up there. YouTube's own channel emoji aren't shown.
+- **The rule** can be limited to one emote, or to messages with a minimum number of them. Add a cooldown if a busy chat is too much; at most 30 things are in the air at once.
+- **Throw at the avatar** also takes emote names, such as `catJAM`, and can **throw** (the head reacts) or **drop**. `{emotes}` means the ones in the message.
 
 ## Philips Hue
 **Stream integrations > Philips Hue** lets rules change your lights on any event. Press **Pair**, then the round button on your Hue Bridge within a minute. No online account is involved. Then add one of these to a rule:

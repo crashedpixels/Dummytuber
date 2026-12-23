@@ -29,7 +29,7 @@ function toEvent(m) {
   switch (s.type) {
     case 'textMessageEvent': {
       const words = String((s.textMessageDetails && s.textMessageDetails.messageText) || '').trim().split(/\s+/);
-      return { ...make('chat', '', words.slice(1).join(' ')), match: words[0].toLowerCase() };
+      return { ...make('chat', '', words.slice(1).join(' ')), match: words[0].toLowerCase(), text: words.join(' ') };
     }
     case 'superChatEvent': return make('superchat', money(s.superChatDetails || {}), (s.superChatDetails || {}).userComment);
     case 'superStickerEvent': return make('superchat', money(s.superStickerDetails || {}));
@@ -42,7 +42,7 @@ function toEvent(m) {
 }
 
 // api(path, query, {stream}) answers with JSON, or with the raw response when streaming; it renews the sign-in itself
-function createYouTube({ api, event, setStatus }) {
+function createYouTube({ api, event, setStatus, onChannel = () => {} }) {
   let run = 0, name = '', ended = false;
   const handle = (page, fresh) => {
     if (page.offlineAt) ended = true;
@@ -85,7 +85,7 @@ function createYouTube({ api, event, setStatus }) {
     while (mine === run) {
       let wait = LOOK_MS;
       try {
-        if (!name) { const me = await api('/youtube/v3/channels', { part: 'snippet', mine: 'true' }); if (!(me.items || []).length) throw Object.assign(new Error('this Google account has no YouTube channel'), { signedOut: true }); name = me.items[0].snippet.title; }
+        if (!name) { const me = await api('/youtube/v3/channels', { part: 'snippet', mine: 'true' }); if (!(me.items || []).length) throw Object.assign(new Error('this Google account has no YouTube channel'), { signedOut: true }); name = me.items[0].snippet.title; onChannel(me.items[0].id); }
         const live = ((await api('/youtube/v3/liveBroadcasts', { part: 'snippet', broadcastStatus: 'active', maxResults: 5 })).items || [])[0];
         if (mine !== run) return;
         const chat = live && live.snippet.liveChatId;

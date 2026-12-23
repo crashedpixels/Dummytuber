@@ -224,6 +224,7 @@
       <div class="ed-sec">Twitch</div>
       <div class="row ig"><label>Client ID</label><input id="twId" size="22" placeholder="from dev.twitch.tv"><button id="twSign">Sign in</button><button id="twGo">Connect</button><button id="twOut">Sign out</button></div>
       <div class="hint" id="twSt"></div>
+      <div class="hint" id="emSt"></div>
       <div class="ed-sec">YouTube</div>
       <div class="row ig"><label>Client ID</label><input id="ytId" size="16" placeholder="from Google Cloud"><label>Secret</label><input id="ytSecret" type="password" size="10"></div>
       <div class="row ig"><button id="ytSign">Sign in</button><button id="ytGo">Connect</button><button id="ytOut">Sign out</button></div>
@@ -245,7 +246,7 @@
     </div>
     <div class="ed-sec">Rules: when this happens, do that</div>
     <div id="rules"></div>
-    <div class="row"><button id="ruleAdd">Add rule</button><button id="ruleReset">Restore examples</button></div>
+    <div class="row"><button id="ruleAdd">Add rule</button><button id="ruleEmotes" title="Emotes from chat fall onto the avatar">Add chat emotes</button><button id="ruleReset">Restore examples</button></div>
     <div class="ed-sec">Recent events</div>
     <div id="evLog" class="hint" style="max-height:120px;overflow:auto;white-space:pre-wrap"></div>
   </details>
@@ -1316,7 +1317,7 @@ async function runAction(a) {
     }
     case 'clear_expressions': expressions.forEach((x) => setExpr(x.name, false)); return { ok: true, message: 'Expressions cleared' };
     case 'reaction': return playReaction(String(a.name || '').toLowerCase()) ? { ok: true, message: 'Reaction ' + a.name } : { ok: false, error: 'No reaction called ' + a.name + ' (have: ' + Object.keys(REACTIONS).join(', ') + ')' };
-    case 'throw': return throwThings(a.item, a.count);
+    case 'throw': return throwThings(a.item, a.count, a.how, Array.isArray(a.emotes) ? a.emotes.filter((e) => typeof e === 'string' || /^[\w-]+\/[\w-]+$/.test(e && e.key)) : null);
     case 'frame': {
       const n = String(a.name || 'upper').toLowerCase();
       if (!FRAMES.includes(n)) return { ok: false, error: 'No camera called ' + a.name + ' (have: ' + FRAMES.join(', ') + ')' };
@@ -1407,25 +1408,58 @@ function snapshotPng() { render(model); return model && model.is3D ? model.snaps
 // ------------------------------------------------------------------ throwing things at the avatar. The window decides what flies
 // and passes it on, so the OBS page shows the same throw.
 const THROWABLES = ['🍅', '🥕', '🐟', '🍰', '🧦', '👟', '🎁', '🍕', '🌹', '🦆', '🥚', '🧸'];
-const MAX_THROWN = 30, FLIGHT = 0.55, SPACING = 0.09;
+const MAX_THROWN = 30, FLIGHT = 0.55, FALL = 0.7, SPACING = 0.09;
 const EMOJI = /\p{RI}{2}|\p{Extended_Pictographic}\p{EMod}?\uFE0F?(?:\u200D\p{Extended_Pictographic}\p{EMod}?\uFE0F?)*/gu;
 const fx = (() => {
   const c = $('#fx'), g = c.getContext('2d');
-  let flying = [], onHit = () => {};
-  const pictures = new Map();
-  function picture(emoji) {      // text is slow to draw and turn every frame, a picture isn't
-    if (!pictures.has(emoji)) {
-      const p = document.createElement('canvas'); p.width = p.height = 160;
-      const q = p.getContext('2d'); q.font = '120px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle';
-      q.fillText(emoji, 80, 88); pictures.set(emoji, p);
+  let flying = [], onHit = () => {}, spot = null;
+  const pictures = new Map();    // what -> { frames: [{ image, until }], length } once loaded, null while loading, false when it can't
+  function drawEmoji(emoji) {    // text is slow to draw and turn every frame, a picture isn't
+    const p = document.createElement('canvas'); p.width = p.height = 160;
+    const q = p.getContext('2d'); q.font = '120px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle';
+    q.fillText(emoji, 80, 88); return { frames: [{ image: p, until: 1 }], length: 1 };
+  }
+  async function loadEmote(key) {
+    const r = await fetch('/live/emote/' + key); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const type = r.headers.get('Content-Type'), data = await r.arrayBuffer();
+    const small = (src, w, h) => {           // on a square, as wide emotes exist
+      const p = document.createElement('canvas'); p.width = p.height = 160; const k = 160 / Math.max(w, h, 1);
+      p.getContext('2d').drawImage(src, 80 - w * k / 2, 80 - h * k / 2, w * k, h * k); return p;
+    };
+    if (window.ImageDecoder && await ImageDecoder.isTypeSupported(type)) {      // the only way to get at every picture of a moving one
+      const d = new ImageDecoder({ data, type }); await d.tracks.ready;
+      const total = d.tracks.selectedTrack.frameCount, step = Math.ceil(total / 60), frames = []; let length = 0;
+      for (let i = 0; i < total; i++) {
+        const { image } = await d.decode({ frameIndex: i });
+        const start = length; length += Math.max(0.02, (image.duration || 1e5) / 1e6);
+        if (i % step === 0) frames.push({ image: small(image, image.displayWidth, image.displayHeight), start, until: 0 });
+        image.close();
+      }
+      d.close(); frames.forEach((f, n) => { f.until = n + 1 < frames.length ? frames[n + 1].start : length; });
+      return { frames, length };
     }
-    return pictures.get(emoji);
+    const b = await createImageBitmap(new Blob([data], { type }));
+    return { frames: [{ image: small(b, b.width, b.height), until: 1 }], length: 1 };
+  }
+  function picture(f) {
+    const what = f.key || f.emoji;
+    if (!pictures.has(what)) {
+      if (pictures.size > 150) for (const [k, p] of pictures) if (p !== null && !flying.some((x) => (x.key || x.emoji) === k)) { pictures.delete(k); break; }
+      if (f.key) { pictures.set(what, null); loadEmote(f.key).then((p) => pictures.set(what, p), () => { pictures.set(what, false); setTimeout(() => pictures.delete(what), 30000); }); }
+      else pictures.set(what, drawEmoji(f.emoji));
+    }
+    return pictures.get(what);
+  }
+  function findAvatar() {        // reading the picture back is slow, so a busy chat doesn't do it for every emote
+    if (spot && spot.model === model && performance.now() - spot.when < 1500) return spot;
+    const src = model.is3D ? model.canvas : canvas, b = whileBare(avatarBounds);
+    const size = b && src.width && src.height ? { x: b.headX / src.width, y: b.headY / src.height, top: b.y / src.height, r: Math.min(b.w / src.width, 0.6) * 0.16 } : { x: 0.5, y: 0.35, top: 0.2, r: 0.05 };
+    return spot = { ...size, model, when: performance.now() };
   }
   function add(items) {
     if (!model) return;
-    const src = model.is3D ? model.canvas : canvas, b = whileBare(avatarBounds);
-    const at = b && src.width && src.height ? { x: b.headX / src.width, y: b.headY / src.height, r: Math.min(b.w / src.width, 0.6) * 0.16 } : { x: 0.5, y: 0.35, r: 0.05 };
-    for (const i of items) flying.push({ ...i, t: -i.wait, at: { x: at.x + i.dx * at.r, y: at.y + i.dy * at.r }, hit: false });
+    const at = findAvatar();
+    for (const i of items) flying.push({ ...i, t: -i.wait, at: i.drop ? { x: at.x + i.dx * at.r * 1.3, y: at.top } : { x: at.x + i.dx * at.r, y: at.y + i.dy * at.r }, hit: false });
   }
   function draw(dt) {
     if (!flying.length) { if (c.style.display !== 'none') c.style.display = 'none'; return; }
@@ -1435,11 +1469,16 @@ const fx = (() => {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const size = Math.min(w, h) * 0.13;
     flying = flying.filter((f) => {
-      f.t += dt;
-      if (f.t < 0) return true;
+      const pic = picture(f); if (pic === false) return false;
+      if (pic || f.t + dt < 0) f.t += dt;                        // it only starts once its picture is here
+      if (f.t < 0 || !pic) return true;
       const hx = f.at.x * w, hy = f.at.y * h;
       let x, y;
-      if (f.t < FLIGHT) {        // in an arc from beside the picture
+      if (f.drop) {              // falls onto the head and bounces off, without moving it
+        const top = hy - size * 0.3, s = f.t - FALL;
+        if (s < 0) { x = hx; y = -size + (top + size) * (f.t / FALL) ** 2; }
+        else { x = hx + f.side * w * f.bounce * s; y = top - h * 0.5 * s + h * 1.5 * s * s; }
+      } else if (f.t < FLIGHT) { // in an arc from beside the picture
         const k = f.t / FLIGHT, fromX = f.side < 0 ? -size : w + size, fromY = h * f.from;
         x = fromX + (hx - fromX) * k; y = fromY + (hy - fromY) * k - Math.sin(Math.PI * k) * h * 0.16;
       } else {                   // bounces back and falls
@@ -1448,22 +1487,29 @@ const fx = (() => {
         x = hx + f.side * w * f.bounce * s; y = hy - h * 0.55 * s + h * 1.9 * s * s;
       }
       if (y > h + size) return false;
-      g.save(); g.translate(x, y); g.rotate(f.spin * f.t); g.drawImage(picture(f.emoji), -size / 2, -size / 2, size, size); g.restore();
+      g.save(); g.translate(x, y); g.rotate(f.drop ? f.spin * Math.max(0, f.t - FALL) * 0.6 : f.spin * f.t); const now = f.t % pic.length; g.drawImage((pic.frames.find((p) => now < p.until) || pic.frames[0]).image, -size / 2, -size / 2, size, size); g.restore();
       return true;
     });
   }
   return { add, draw, count: () => flying.length, setOnHit: (f) => { onHit = f; } };
 })();
-function throwThings(item, count) {
+// item: emoji and emote names to pick from; emotes: the ones from a chat message, which all fly once unless there's a count
+async function throwThings(item, count, how, emotes) {
   if (!model) return { ok: false, error: 'No avatar is showing' };
-  const n = Math.min(MAX_THROWN - fx.count(), Math.max(1, Math.round(+count) || 1));
+  const text = String(item ?? '').trim();
+  let wanted = (emotes || []).map((e) => (e.key ? { key: e.key } : { emoji: String(e) })), all = wanted.length && !+count;
+  if (!wanted.length && text && !/^random$/i.test(text)) {
+    const found = window.integBridge ? await window.integBridge.emoteFind(text) : [];
+    wanted = [...(text.match(EMOJI) || []).map((emoji) => ({ emoji })), ...found.map((e) => ({ key: e.key }))];
+  }
+  if (!wanted.length) wanted = THROWABLES.map((emoji) => ({ emoji }));
+  const n = Math.min(MAX_THROWN - fx.count(), all ? wanted.length : Math.max(1, Math.round(+count) || 1));
   if (n < 1) return { ok: false, error: 'Enough is flying already' };
-  const wanted = String(item ?? '').match(EMOJI) || THROWABLES;       // text without an emoji, such as "random"
-  const pick = (list) => list[Math.floor(Math.random() * list.length)], between = (a, b) => a + Math.random() * (b - a);
-  const items = Array.from({ length: n }, (_, i) => ({ emoji: pick(wanted), side: pick([-1, 1]), wait: i * SPACING, from: between(0.35, 0.9),
+  const pick = (list) => list[Math.floor(Math.random() * list.length)], between = (a, b) => a + Math.random() * (b - a), drop = how === 'drop';
+  const items = Array.from({ length: n }, (_, i) => ({ ...(all ? wanted[i] : pick(wanted)), drop, side: pick([-1, 1]), wait: i * SPACING, from: between(0.35, 0.9),
     spin: between(4, 11) * pick([-1, 1]), bounce: between(0.15, 0.45), dx: between(-1, 1), dy: between(-1, 1) }));
   fx.add(items); live.sendThrow(items);
-  return { ok: true, message: `Threw ${n === 1 ? items[0].emoji : n + ' things'}` };
+  return { ok: true, message: `${drop ? 'Dropped' : 'Threw'} ${n === 1 ? items[0].emoji || 'an emote' : n + ' things'}` };
 }
 $('#btnThrow').onclick = () => throwThings('random', 1);
 if (!OBS_PAGE) fx.setOnHit(playHit);     // OBS gets the head's movement with the pose
@@ -1479,12 +1525,14 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   const KINDS = {   // what can trigger a rule; `match` is what the text box compares against
     'twitch:redemption': ['Twitch channel-point redemption', 'Reward name'],
     'twitch:chat': ['Twitch chat command', 'Command, e.g. !wave'],
+    'twitch:emote': ['Emotes in Twitch chat', 'Emote (empty: any)'],
     'twitch:follow': ['Twitch follow', ''],
     'twitch:sub': ['Twitch sub', ''],
     'twitch:giftsub': ['Twitch gift subs', ''],
     'twitch:cheer': ['Twitch cheer (bits)', ''],
     'twitch:raid': ['Twitch raid', ''],
     'youtube:chat': ['YouTube chat command', 'Command, e.g. !wave'],
+    'youtube:emote': ['Emotes in YouTube chat', 'Emote (empty: any)'],
     'youtube:superchat': ['YouTube Super Chat or Sticker', ''],
     'youtube:member': ['YouTube new member', ''],
     'youtube:giftmember': ['YouTube gifted memberships', ''],
@@ -1492,10 +1540,10 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     'youtube:gift': ['YouTube gift (Jewels)', ''],
     'discord:command': ['Discord command', 'Command, e.g. !bonk'],
   };
-  const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts',
+  const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts', 'twitch:emote': 'Min emotes', 'youtube:emote': 'Min emotes',
     'youtube:superchat': 'Min money', 'youtube:giftmember': 'Min gifts', 'youtube:milestone': 'Min months', 'youtube:gift': 'Min Jewels' };
   const ACTS = {   // action type -> fields shown in the editor
-    reaction: ['Reaction', 'name'], throw: ['Throw at the avatar', 'item', 'count'], frame: ['Camera', 'name'], expression: ['Expression', 'name', 'seconds'], clear_expressions: ['Clear expressions'],
+    reaction: ['Reaction', 'name'], throw: ['Throw at the avatar', 'item', 'count', 'how'], frame: ['Camera', 'name'], expression: ['Expression', 'name', 'seconds'], clear_expressions: ['Clear expressions'],
     motion: ['Test motion', 'name'], param: ['Set parameter', 'id', 'value', 'seconds'], center: ['Center tracking'],
     background: ['Background', 'mode'], discord_post: ['Post to Discord', 'text', 'snapshot'],
     lighting: ['Lighting (3D)', 'preset'], deck_press: ['Press DummyDeck pad', 'pad'],
@@ -1525,6 +1573,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     lastRun.set(rule, performance.now());
     for (const a of rule.actions) {
       const act = Object.assign({}, a); for (const k of ['text', 'item', 'count']) if (act[k]) act[k] = fill(act[k], ev);
+      if (act.type === 'throw' && /\{emotes\}/.test(act.item)) { act.emotes = ev.emotes; act.item = act.item.replace(/\{emotes\}/g, ''); }
       const r = await runAction(act);
       log(`  ${rule.name || 'rule'}: ${r.ok ? (r.message || act.type) : 'failed: ' + r.error}`);
     }
@@ -1533,7 +1582,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     if (!rule.on || rule.trig !== ev.src + ':' + ev.kind) return false;
     if (rule.match && KINDS[rule.trig][1]) {
       const want = rule.match.trim().toLowerCase(), got = String(ev.match || '').trim().toLowerCase();
-      if (want !== got) return false;
+      if (ev.kind === 'emote' ? !got.split(' ').includes(want) : want !== got) return false;
     }
     if (rule.min && !(+ev.amount >= +rule.min)) return false;
     const last = lastRun.get(rule); if (last && performance.now() - last < (rule.cooldown || 0) * 1000) { log(`  ${rule.name}: cooling down`); return false; }
@@ -1542,7 +1591,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   function onEvent(ev) {
     if (ev.src === 'control') { log(`Control API: ${ev.detail || 'action'}`); return; }
     const what = (KINDS[ev.src + ':' + ev.kind] || [ev.kind])[0];
-    log(`${what}: ${ev.user || ''}${ev.match && ev.kind !== 'follow' ? ' · ' + ev.match : ''}${ev.amount ? ' · ' + ev.amount : ''}${ev.input ? ' · "' + ev.input + '"' : ''}`);
+    if (ev.kind !== 'emote') log(`${what}: ${ev.user || ''}${ev.match && ev.kind !== 'follow' ? ' · ' + ev.match : ''}${ev.amount ? ' · ' + ev.amount : ''}${ev.input ? ' · "' + ev.input + '"' : ''}`);
     for (const r of rules) if (matches(r, ev)) fire(r, ev);
   }
   window.DT_event = onEvent;                     // for testing without a live channel
@@ -1561,6 +1610,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     if (type === 'expression') return expressions.map((e) => e.name);
     if (type === 'motion') return motionNames();
     if (type === 'frame') return FRAMES;
+    if (type === 'how') return ['throw', 'drop'];
     if (type === 'background') return BACKGROUNDS;
     if (type === 'id') return model ? model.ids : [];
     if (type === 'light') return ['All lights', ...hueHas.lights.filter((l) => l !== 'All lights')];
@@ -1585,7 +1635,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
       else if (fld === 'pad') h += padSelect(a.pad, j);
       else if (ch) h += `<select data-k="${key}" data-j="${j}">${optList(ch, a[key])}</select>`;
       else if (fld === 'snapshot') h += `<label><input type="checkbox" data-k="snapshot" data-j="${j}" ${a.snapshot ? 'checked' : ''}> with picture</label>`;
-      else h += `<input data-k="${key}" data-j="${j}" size="${fld === 'text' || fld === 'item' ? 22 : 4}" placeholder="${{ seconds: 'secs', item: 'emoji, random or {input}', count: 'how many', brightness: '%' }[fld] || fld}" value="${esc(a[key])}">`;
+      else h += `<input data-k="${key}" data-j="${j}" size="${fld === 'text' || fld === 'item' ? 22 : 4}" placeholder="${{ seconds: 'secs', item: 'emoji, emote, {emotes}...', count: 'how many', brightness: '%' }[fld] || fld}" value="${esc(a[key])}">`;
     }
     return `<div class="act">→ ${h}<button data-del="${j}" title="Remove this action">✕</button></div>`;
   }
@@ -1619,6 +1669,10 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     });
   }
   $('#ruleAdd').onclick = () => { rules.push({ on: true, name: 'New rule', trig: 'twitch:redemption', match: '', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] }); saveRules(); draw(); };
+  $('#ruleEmotes').onclick = () => {
+    for (const src of ['twitch', 'youtube']) if (!rules.some((r) => r.trig === src + ':emote')) rules.push({ on: true, name: `Emotes from ${src === 'twitch' ? 'Twitch' : 'YouTube'}`, trig: src + ':emote', cooldown: 0, actions: [{ type: 'throw', item: '{emotes}', how: 'drop' }] });
+    saveRules(); draw();
+  };
   $('#ruleReset').onclick = () => { if (!confirm('Replace your rules with the examples?')) return; rules = JSON.parse(JSON.stringify(EXAMPLES)); saveRules(); draw(); };
   draw();
   window.DT_redrawRules = draw;                      // expressions load after this runs
@@ -1632,6 +1686,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     $('#twSt').textContent = 'Twitch: ' + st.twitch;
     $('#dcSt').textContent = 'Discord: ' + st.discord;
     $('#ytSt').textContent = 'YouTube: ' + st.youtube;
+    $('#emSt').textContent = st.emotes;
     $('#hueSt').textContent = 'Hue: ' + st.hue;
     $('#ytGo').textContent = /^(connect|error)/.test(st.youtube) ? 'Stop' : 'Connect';
     if (st.hue === 'connected' && hueSeen !== st.hue) B.hueLoad().then((r) => { if (r.ok) { hueHas = r; draw(); } });

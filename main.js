@@ -4,6 +4,7 @@
 const { app, BrowserWindow, Menu, shell, session, dialog, ipcMain } = require('electron');
 const trackers = require('./trackers_main');
 const integrations = require('./integrations_main');
+const emotes = require('./emotes_main');
 const obs = require('./obs_output');
 const http = require('http');
 const fs = require('fs');
@@ -156,7 +157,7 @@ function startServer() {
     const url = new URL(req.url, 'http://x');
     const send = (code, obj) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(b); };
     if (!fromThisApp(req)) return send(403, { ok: false, error: 'Refused' });
-    if (url.pathname.startsWith('/live/') && obs.handle(req, res, url.pathname)) return;
+    if (url.pathname.startsWith('/live/') && (emotes.handle(req, res, url.pathname) || obs.handle(req, res, url.pathname))) return;
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'GET' && url.pathname === '/api/project') { try { return send(200, loadProject()); } catch (e) { return send(500, { ok: false, error: e.message }); } }
       const chunks = [];

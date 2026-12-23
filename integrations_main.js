@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { safeStorage, shell } = require('electron');
 const { createHue } = require('./hue_main');
+const { createEmotes } = require('./emotes_main');
 const { createYouTube } = require('./youtube_main');
 const WS = globalThis.WebSocket || require('ws');
 
@@ -30,9 +31,16 @@ let send = () => {};              // (channel, ...args) -> renderer
 let runInPage = async () => ({ ok: false, error: 'not ready' });
 let store = {};                   // persisted settings (secrets encrypted)
 let STORE_PATH = null;
-const status = { control: 'off', twitch: 'off', youtube: 'off', discord: 'off', hue: 'off' };
+const status = { control: 'off', twitch: 'off', youtube: 'off', discord: 'off', hue: 'off', emotes: '' };
 const setStatus = (k, v) => { status[k] = v; send('integ:status', { ...status }); };
 const event = (ev) => send('integ:event', ev);
+const emotes = createEmotes({ setStatus: (v) => setStatus('emotes', v) });
+// A chat message is a possible command, and separately the emotes in it
+function chatEvent(ev, text, fragments) {
+  event(ev);
+  const found = emotes.inMessage(ev.src, text, fragments);
+  if (found.length) event({ src: ev.src, kind: 'emote', user: ev.user, match: found.map((e) => e.name || e).join(' '), amount: found.length, input: '', emotes: found.slice(0, 30) });
+}
 
 // ------------------------------------------------------------ settings (secrets encrypted at rest)
 const enc = (s) => (s && safeStorage.isEncryptionAvailable() ? 'enc:' + safeStorage.encryptString(s).toString('base64') : s ? 'raw:' + s : '');
@@ -145,6 +153,10 @@ async function twitchConnect() {
   try { v = await jsonFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); }
   catch (e) { if (e.status === 401) { try { await twRefresh(); v = await jsonFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); } catch (e2) { setStatus('twitch', e2.message); return { ok: false, error: e2.message }; } } else { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; } }
   tw.user = { id: v.user_id, login: v.login };
+  emotes.load('twitch', v.user_id, async () => {
+    const lists = await Promise.all(['/chat/emotes/global', '/chat/emotes?broadcaster_id=' + v.user_id].map((p) => helix('GET', p)));
+    return lists.flatMap((l) => l.data || []).map((e) => [e.name, 'twitch/' + e.id]);
+  });
   openEventSub(URLS.twitchEventSub);
   return { ok: true, login: v.login };
 }
@@ -185,7 +197,7 @@ function openEventSub(url, replacing) {
       const t = j.payload.subscription.type, e = j.payload.event || {};
       const user = e.user_name || e.chatter_user_name || e.from_broadcaster_user_name || e.user_login || 'someone';
       if (t === 'channel.channel_points_custom_reward_redemption.add') event({ src: 'twitch', kind: 'redemption', match: e.reward && e.reward.title, user, input: e.user_input || '', amount: e.reward && e.reward.cost });
-      else if (t === 'channel.chat.message') { const text = (e.message && e.message.text) || ''; event({ src: 'twitch', kind: 'chat', match: text.trim().split(/\s+/)[0].toLowerCase(), user, input: text.trim().split(/\s+/).slice(1).join(' ') }); }
+      else if (t === 'channel.chat.message') { const text = (e.message && e.message.text) || ''; chatEvent({ src: 'twitch', kind: 'chat', match: text.trim().split(/\s+/)[0].toLowerCase(), user, input: text.trim().split(/\s+/).slice(1).join(' ') }, text, (e.message && e.message.fragments) || null); }
       else if (t === 'channel.follow') event({ src: 'twitch', kind: 'follow', user });
       else if (t === 'channel.subscribe') event({ src: 'twitch', kind: 'sub', user, amount: Number(String(e.tier || '1000')) / 1000 });
       else if (t === 'channel.subscription.gift') event({ src: 'twitch', kind: 'giftsub', user, amount: e.total || 1 });
@@ -209,7 +221,7 @@ async function twitchRewards() {
   try { const r = await helix('GET', '/channel_points/custom_rewards?broadcaster_id=' + tw.user.id); return { ok: true, rewards: (r.data || []).map((x) => x.title) }; }
   catch (e) { return { ok: false, error: e.message }; }
 }
-function twitchStop(signOut) { tw.stop = true; if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } } tw.ws = null; if (signOut) { setSecret('twitchAccess', ''); setSecret('twitchRefresh', ''); } setStatus('twitch', 'off'); }
+function twitchStop(signOut) { tw.stop = true; emotes.stop('twitch'); if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } } tw.ws = null; if (signOut) { setSecret('twitchAccess', ''); setSecret('twitchRefresh', ''); } setStatus('twitch', 'off'); }
 
 // ------------------------------------------------------------ YouTube
 // Needs a Client ID and secret from the user's own Google project (the same ones as in DummyDeck will do).
@@ -246,9 +258,10 @@ async function youtubeApi(route, query, { stream } = {}) {
     throw Object.assign(new Error(String(error.message || 'HTTP ' + r.status).replace(/<[^>]*>/g, '')), { status: r.status, reason, quota: /quota|dailyLimit/i.test(reason) });
   }
 }
-const youtube = createYouTube({ api: youtubeApi, event, setStatus: (v) => setStatus('youtube', v) });
+const youtube = createYouTube({ api: youtubeApi, setStatus: (v) => setStatus('youtube', v), onChannel: (id) => emotes.load('youtube', id),
+  event: (ev) => (ev.kind === 'chat' ? chatEvent(ev, ev.text) : event(ev)) });
 function youtubeStop(signOut) {
-  signIns.youtube = (signIns.youtube || 0) + 1; youtube.stop();
+  signIns.youtube = (signIns.youtube || 0) + 1; youtube.stop(); emotes.stop('youtube');
   if (!signOut) return;
   const token = secret('youtubeRefresh'); if (token) postForm(URLS.google + '/revoke', { token }).catch(() => {});
   setSecret('youtubeAccess', ''); setSecret('youtubeRefresh', '');
@@ -414,6 +427,7 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   ipcMain.handle('integ:youtubeSignIn', (_e, id, sec) => youtubeSignIn(id, sec).catch((e) => { if (!e.cancelled) setStatus('youtube', 'error: ' + e.message); return { ok: false, error: e.message }; }));
   ipcMain.handle('integ:youtubeConnect', () => { if (secret('youtubeRefresh')) return youtube.start(); setStatus('youtube', 'not signed in'); return { ok: false, error: 'not signed in' }; });
   ipcMain.handle('integ:youtubeStop', (_e, signOut) => youtubeStop(signOut));
+  ipcMain.handle('integ:emoteFind', (_e, text) => emotes.find(text));
   ipcMain.handle('integ:huePair', (_e, address) => hue.pair(address));
   ipcMain.handle('integ:hueLoad', () => hue.load());
   ipcMain.handle('integ:hueForget', () => hue.forget());

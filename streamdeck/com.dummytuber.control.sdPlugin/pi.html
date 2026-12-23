@@ -30,7 +30,7 @@ function draw() {
   } else {
     const c = settings.command || 'clear_expressions';
     h += row('Command', `<select data-k="command">${['clear_expressions', 'center', 'unpin', 'toggle_ui', 'throw', 'background', 'rule', 'custom'].map((x) => `<option value="${x}" ${x === c ? 'selected' : ''}>${({ clear_expressions: 'Clear expressions', center: 'Center tracking', unpin: 'Unpin sliders', toggle_ui: 'Show/hide panel', throw: 'Throw something', background: 'Background', rule: 'Run a rule', custom: 'Custom JSON' })[x]}</option>`).join('')}</select>`);
-    if (c === 'throw') h += row('What', `<input data-k="item" value="${settings.item || ''}" placeholder="an emoji (blank = random)">`);
+    if (c === 'throw') h += row('What', `<input data-k="item" value="${settings.item || ''}" placeholder="emoji or emote name (blank = random)">`);
     if (c === 'background') h += row('Background', `<select data-k="mode">${opt(state ? state.backgrounds : ['color', 'green', 'magenta', 'checker'], settings.mode || 'green')}</select>`);
     if (c === 'rule') h += row('Rule name', `<input data-k="rule" value="${settings.rule || ''}" placeholder="as named in DummyTuber">`);
     if (c === 'custom') h += row('Action JSON', `<input data-k="json" value='${(settings.json || '{"type":"reaction","name":"bonk"}').replace(/'/g, '&#39;')}'>`);
