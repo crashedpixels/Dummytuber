@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('integBridge', {
   youtubeSignIn: (clientId, clientSecret) => ipcRenderer.invoke('integ:youtubeSignIn', clientId, clientSecret),
   youtubeConnect: () => ipcRenderer.invoke('integ:youtubeConnect'),
   youtubeStop: (signOut) => ipcRenderer.invoke('integ:youtubeStop', signOut),
+  streamlabsConnect: (token) => ipcRenderer.invoke('integ:streamlabsConnect', token),
+  streamlabsStop: (forget) => ipcRenderer.invoke('integ:streamlabsStop', forget),
   emoteFind: (text) => ipcRenderer.invoke('integ:emoteFind', text),
   huePair: (address) => ipcRenderer.invoke('integ:huePair', address),
   hueLoad: () => ipcRenderer.invoke('integ:hueLoad'),

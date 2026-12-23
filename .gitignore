@@ -4,5 +4,6 @@ build/browser/
 *.log
 .DS_Store
 integrations.json
+google_project.json
 __pycache__/
 *.pyc

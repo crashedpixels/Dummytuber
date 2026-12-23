@@ -216,7 +216,7 @@
 
   <details id="integDetails">
     <summary>Stream integrations</summary>
-    <div id="integNote" class="hint" style="display:none">Twitch, YouTube, Philips Hue, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
+    <div id="integNote" class="hint" style="display:none">Twitch, YouTube, Streamlabs, Philips Hue, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
     <div id="integNet">
       <div class="ed-sec">Control API</div><div class="hint">Stream Deck, DummyDeck and scripts send actions here.</div>
       <div class="row ig"><label>Port</label><input id="ctlPort" size="6" value="18765"><label>Token</label><input id="ctlToken" size="10" placeholder="optional"><label><input type="checkbox" id="ctlLan"> Allow other devices</label><button id="ctlGo">Restart</button></div>
@@ -226,9 +226,14 @@
       <div class="hint" id="twSt"></div>
       <div class="hint" id="emSt"></div>
       <div class="ed-sec">YouTube</div>
-      <div class="row ig"><label>Client ID</label><input id="ytId" size="16" placeholder="from Google Cloud"><label>Secret</label><input id="ytSecret" type="password" size="10"></div>
+      <div class="row ig" id="ytOwnRow" style="display:none"><label><input type="checkbox" id="ytOwn"> Use my own Google project</label></div>
+      <div class="row ig" id="ytKeys"><label>Client ID</label><input id="ytId" size="16" placeholder="from Google Cloud"><label>Secret</label><input id="ytSecret" type="password" size="10"></div>
       <div class="row ig"><button id="ytSign">Sign in</button><button id="ytGo">Connect</button><button id="ytOut">Sign out</button></div>
       <div class="hint" id="ytSt"></div>
+      <div class="ed-sec">Streamlabs</div>
+      <div class="hint">Optional. Also reports YouTube Super Chats and members, for when YouTube's daily limit runs out.</div>
+      <div class="row ig"><label>Socket API token</label><input id="slToken" type="password" size="12" placeholder="paste token"><button id="slGo">Connect</button><button id="slOut">Forget</button></div>
+      <div class="hint" id="slSt"></div>
       <div class="ed-sec">Philips Hue</div>
       <div class="row ig"><label>Bridge address</label><input id="hueIp" size="14" placeholder="empty: find it"><button id="huePair">Pair</button><button id="hueOut">Forget</button></div>
       <div class="hint" id="hueSt"></div>
@@ -1538,10 +1543,11 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     'youtube:giftmember': ['YouTube gifted memberships', ''],
     'youtube:milestone': ['YouTube member milestone', ''],
     'youtube:gift': ['YouTube gift (Jewels)', ''],
+    'streamlabs:tip': ['Streamlabs tip', ''],
     'discord:command': ['Discord command', 'Command, e.g. !bonk'],
   };
   const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts', 'twitch:emote': 'Min emotes', 'youtube:emote': 'Min emotes',
-    'youtube:superchat': 'Min money', 'youtube:giftmember': 'Min gifts', 'youtube:milestone': 'Min months', 'youtube:gift': 'Min Jewels' };
+    'youtube:superchat': 'Min money', 'streamlabs:tip': 'Min money', 'youtube:giftmember': 'Min gifts', 'youtube:milestone': 'Min months', 'youtube:gift': 'Min Jewels' };
   const ACTS = {   // action type -> fields shown in the editor
     reaction: ['Reaction', 'name'], throw: ['Throw at the avatar', 'item', 'count', 'how'], frame: ['Camera', 'name'], expression: ['Expression', 'name', 'seconds'], clear_expressions: ['Clear expressions'],
     motion: ['Test motion', 'name'], param: ['Set parameter', 'id', 'value', 'seconds'], center: ['Center tracking'],
@@ -1687,6 +1693,8 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     $('#dcSt').textContent = 'Discord: ' + st.discord;
     $('#ytSt').textContent = 'YouTube: ' + st.youtube;
     $('#emSt').textContent = st.emotes;
+    $('#slSt').textContent = 'Streamlabs: ' + st.streamlabs;
+    $('#slGo').textContent = /^(connect|disconnected)/.test(st.streamlabs) ? 'Stop' : 'Connect';
     $('#hueSt').textContent = 'Hue: ' + st.hue;
     $('#ytGo').textContent = /^(connect|error)/.test(st.youtube) ? 'Stop' : 'Connect';
     if (st.hue === 'connected' && hueSeen !== st.hue) B.hueLoad().then((r) => { if (r.ok) { hueHas = r; draw(); } });
@@ -1697,7 +1705,11 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   B.onStatus(showStatus);
   B.onTwitchCode((c) => { $('#twSt').textContent = `Twitch: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
   B.onYoutubeCode((c) => { $('#ytSt').textContent = `YouTube: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
+  const showOwn = () => { $('#ytKeys').style.display = $('#ytOwn').checked ? '' : 'none'; };
+  $('#ytOwn').onchange = showOwn;
   B.get().then((g) => {
+    $('#ytOwnRow').style.display = g.youtubeCanShare ? '' : 'none'; $('#ytOwn').checked = g.youtubeOwn; showOwn();
+    if (g.streamlabsHasToken) $('#slToken').placeholder = '(saved)';
     $('#ytId').value = g.youtubeClientId; $('#ytSecret').placeholder = g.youtubeHasSecret ? '(saved)' : 'secret'; $('#hueIp').value = g.hueAddress;
     $('#ctlPort').value = g.controlPort; $('#ctlToken').value = g.controlToken || ''; $('#ctlLan').checked = g.controlAllowLan;
     $('#twId').value = g.twitchClientId; $('#dcPrefix').value = g.discordPrefix; $('#dcChan').value = g.discordChannel; $('#odPort').value = g.deckPort; if (g.deckHasPin) $('#odPin').placeholder = '(saved)';
@@ -1716,15 +1728,21 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   };
   $('#twOut').onclick = () => { B.twitchStop(true); B.auto('twitchAuto', false); };
   $('#ytSign').onclick = async () => {
-    const id = $('#ytId').value.trim(); if (!id) { $('#ytSt').textContent = 'YouTube: paste your Client ID and secret first (see README).'; return; }
-    const r = await B.youtubeSignIn(id, $('#ytSecret').value.trim());
-    if (r.ok) { B.auto('youtubeAuto', true); $('#ytSecret').value = ''; $('#ytSecret').placeholder = '(saved)'; }
+    const own = $('#ytOwn').checked, id = own ? $('#ytId').value.trim() : ''; if (own && !id) { $('#ytSt').textContent = 'YouTube: paste your Client ID and secret first (see README).'; return; }
+    const r = await B.youtubeSignIn(id, own ? $('#ytSecret').value.trim() : '');
+    if (r.ok) { B.auto('youtubeAuto', true); if (own) { $('#ytSecret').value = ''; $('#ytSecret').placeholder = '(saved)'; } }
   };
   $('#ytGo').onclick = async () => {
     if ($('#ytGo').textContent === 'Stop') { await B.youtubeStop(false); B.auto('youtubeAuto', false); return; }
     const r = await B.youtubeConnect(); if (r.ok) B.auto('youtubeAuto', true);
   };
   $('#ytOut').onclick = () => { B.youtubeStop(true); B.auto('youtubeAuto', false); };
+  $('#slGo').onclick = async () => {
+    if ($('#slGo').textContent === 'Stop') { await B.streamlabsStop(false); B.auto('streamlabsAuto', false); return; }
+    const r = await B.streamlabsConnect($('#slToken').value.trim());
+    $('#slToken').value = ''; if (r.ok) { B.auto('streamlabsAuto', true); $('#slToken').placeholder = '(saved)'; }
+  };
+  $('#slOut').onclick = () => { B.streamlabsStop(true); B.auto('streamlabsAuto', false); $('#slToken').placeholder = 'paste token'; };
   $('#huePair').onclick = () => B.huePair($('#hueIp').value.trim());
   $('#hueOut').onclick = () => { B.hueForget(); hueHas = { lights: [], scenes: [] }; draw(); };
   $('#dcGo').onclick = async () => {

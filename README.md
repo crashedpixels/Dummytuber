@@ -21,6 +21,8 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `obs_output.js` | The OBS browser source: passes each finished pose from the window to the page OBS opens (`?obs=1`) |
 | `emotes_main.js` | Twitch, 7TV, BetterTTV and FrankerFaceZ emotes: finds them in chat and fetches their pictures |
 | `hue_main.js`, `youtube_main.js` | Philips Hue lights for rules, and YouTube live chat events |
+| `streamlabs_main.js` | Streamlabs as a second source for YouTube Super Chats and members, plus Streamlabs tips |
+| `google_project.js` | Finds the shared Google project for YouTube's one-press sign-in, if the build has one |
 | `integrations_main.js` | Control API, Twitch and YouTube sign-in, Twitch EventSub, Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
@@ -41,11 +43,28 @@ npm start
 **Test motions > Throw something** throws an emoji that hits the avatar's head; the OBS browser source shows it too. In a rule, choose **Throw at the avatar**. Its first box takes one or more emoji to pick from, `random`, or `{input}` for what the viewer typed with a channel-point reward. The second is how many, up to 30; `{amount}` throws as many as the raiders or bits.
 
 ## YouTube
-**Stream integrations > YouTube** lets rules react to Super Chats and Stickers, new members, gifted memberships, member milestones, gifts (Jewels) and chat commands. It needs a Client ID and secret from your own free Google project. The steps are in DummyDeck's [setup guide](https://github.com/crashedpixels/DummyDeck/blob/main/docs/INTEGRATIONS.md#youtube), and the same ID and secret work in both apps. Paste them, press **Sign in** and enter the code on the page that opens.
+**Stream integrations > YouTube** lets rules react to Super Chats and Stickers, new members, gifted memberships, member milestones, gifts (Jewels) and chat commands. Press **Sign in** and enter the code on the page that opens. It only asks to view your YouTube account.
 
-- DummyTuber looks once a minute whether you're live, then YouTube sends events as they happen, at most about 5 seconds late.
-- Google's daily limit is enough for about 8 hours of streaming. It is shared by all apps that use the project, so if DummyDeck does too, untick **Follow Super Chats and members** there.
+If the build has no shared Google project, or you tick **Use my own Google project**, it needs a Client ID and secret from your own free project first. The steps are in DummyDeck's [setup guide](https://github.com/crashedpixels/DummyDeck/blob/main/docs/INTEGRATIONS.md#youtube), and the same ID and secret work in both apps.
+
+- Google limits each project per day, so the pace depends on whose project it is:
+
+  | | Your own project | Shared project |
+  |---|---|---|
+  | Notices you're live within | 1 minute | 3 minutes (**Stop**, then **Connect** looks at once) |
+  | Events arrive | At most about 5 seconds late | Up to a minute late |
+  | Streaming per day | About 8 hours | About 35 hours, for all users together |
+- If DummyDeck uses your project too, untick **Follow Super Chats and members** there.
 - **Min money** in a Super Chat rule is in the viewer's own currency.
+
+## Streamlabs
+A second source for YouTube events, useful when Google's daily limit runs out or to get them faster with the shared project. It needs a Streamlabs account with your YouTube channel connected, and no Google sign-in.
+1. In the Streamlabs dashboard, open **Settings > API Settings > API Tokens** and copy **Your Socket API Token**. Keep it private.
+2. Paste it under **Stream integrations > Streamlabs** and press **Connect**.
+
+- Super Chats, new members, gifted memberships and milestones trigger the same **YouTube** rules. With both connected, whichever reports one first counts, so nothing fires twice.
+- **Streamlabs tip** is a trigger of its own. Test alerts from the Streamlabs dashboard work too.
+- Chat commands and emotes only come from YouTube itself.
 
 ## Chat emotes
 Press **Add chat emotes** under the rules in **Stream integrations**, and the emotes and emoji people post in chat fall onto your avatar, in the window and in OBS. Moving emotes move.
@@ -64,6 +83,11 @@ Press **Add chat emotes** under the rules in **Stream integrations**, and the em
 **View > OBS browser source** shows an address (normally `http://127.0.0.1:18766/?obs=1`). Add it in OBS as a Browser source to get the avatar on a transparent background. DummyTuber must stay open: it does the tracking, and OBS only draws the result. Edits in the rig editor show in OBS once you press **Install in DummyTuber**.
 
 The app always uses port 18766 for its own page, because saved settings and rules belong to that address. If another program has the port, DummyTuber uses a random one for that run, and your saved settings are missing until the port is free again. `DT_APP_PORT` picks another port.
+
+## Shared YouTube sign-in (for whoever makes the releases)
+With a Google project in the build, users just press **Sign in**. Google doesn't allow its ID and secret in public source, so add them on GitHub under **Settings > Secrets and variables > Actions** as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The next release includes them. The client type must be **TVs and Limited Input devices**.
+
+To try it from source, put `{"client_id": "...", "client_secret": "..."}` in `google_project.json` next to `main.js` (git ignores it), or set `DT_GOOGLE_CLIENT_ID` and `DT_GOOGLE_CLIENT_SECRET`.
 
 ## Releases
 GitHub builds the Linux AppImage and the Windows exe and attaches them to a release (`.github/workflows/release.yml`):
