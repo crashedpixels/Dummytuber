@@ -16,9 +16,7 @@ import json
 import os
 import shutil
 import socketserver
-import subprocess
 import sys
-import tempfile
 import traceback
 import webbrowser
 import zipfile
@@ -27,7 +25,6 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.join(ROOT, 'rig_project')
 LAYERS = os.path.join(PROJECT, 'layers')
 EDITS = os.path.join(PROJECT, 'edits.json')
-BUILDER = os.path.join(ROOT, 'rig_builder', 'build_model.py')
 NAME = 'CrashDummyVillain'
 PORT = int(os.environ.get('PORT', '8765'))
 ORIG = os.path.join(PROJECT, 'originals')

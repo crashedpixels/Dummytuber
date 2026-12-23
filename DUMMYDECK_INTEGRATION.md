@@ -13,6 +13,7 @@ The two talk in both directions on the same PC.
 - **Buttons are native DummyDeck actions,** e.g. `{"type":"dummytuber","op":"expression","name":"happy","mode":"toggle"}`. DummyDeck polls `/api/state` and lights up the button of the expression that is on.
 - **Fallback:** if the server has no integrations endpoint (an older version), the buttons fall back to plain `webhook` actions on `/api/action`, as before.
 - **Errors:** HTTP 401 means a wrong or missing PIN; 429 means too many wrong PINs, so wait and retry.
+- **Control API must be running:** the button refuses to add a page while it is off, because the buttons would do nothing.
 - **Page layout:** 4 columns, rows = ceil(buttons / 4), at most 8.
 
 ## DummyDeck → DummyTuber
@@ -28,6 +29,7 @@ DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) c
   - `{type:"param", id, value, seconds?}` and `{type:"unpin"}`
   - `{type:"center"}`
   - `{type:"background", mode}`, where mode is color, green, magenta or checker
+  - `{type:"lighting", preset}` or `{type:"lighting", <light setting>: value, ...}` (3D models only)
   - `{type:"toggle_ui"}`
   - `{type:"rule", name}`, which runs a DummyTuber rule by its name
   - `{type:"discord_post", text, snapshot?}`
@@ -35,7 +37,12 @@ DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) c
 - **Reply format:** `{ok:true, message}` or `{ok:false, error}`; HTTP 401 means a bad token.
 - **Access rules:**
   - Default port 18765, bound to 127.0.0.1 unless "Allow other devices" is ticked.
-  - Requests that carry a browser `Origin` (or a cross-site `Sec-Fetch-Site` on GET) are refused unless a token is set. DummyDeck's server calls from Python, so it is not affected.
+  - Requests from web pages (a site's `Origin`, or any `Sec-Fetch-Site` other than `none` when there is no `Origin`) are refused unless a token is set. DummyDeck's server calls from Python, so it is not affected.
+
+## Keeping the two in step
+- Names are matched without regard to case on both sides. The bundled model's expressions are `Angry`, `Shocked` and `SmugWink`; DummyDeck's sample page uses them.
+- DummyDeck's action list is `ops` in `desktop/integrations/dummytuber.py`. It leaves out `param`, `unpin`, `lighting`, `snapshot` and an expression's `seconds`; use a `webhook` action for those.
+- After changing the Control API's port or token, press **Add DummyTuber page to DummyDeck** again (or edit DummyDeck's Integrations). The change is not sent on its own.
 
 ## Notes
 - **Port clash solved:** DummyDeck now defaults to 8790, so it no longer collides with the DummyTuber browser version's 8765.

@@ -38,6 +38,15 @@ const setSecret = (k, v) => { store[k] = enc(v); saveStore(); };
 
 // ------------------------------------------------------------ Control API
 let controlServer = null;
+// Without a token, any web page open in a browser on this PC could poke the port, so browser requests are refused.
+// Tools (DummyDeck, curl) send neither header. The Stream Deck plugin is a local file, so its origin is "null" or file:.
+// Plain GETs (an <img> link) carry no Origin but do carry Sec-Fetch-Site. "same-origin" is refused too: this API serves
+// no pages, so that only happens when a site points its own name at 127.0.0.1 (DNS rebinding).
+function fromWebPage(headers) {
+  const origin = headers.origin, site = headers['sec-fetch-site'];
+  if (origin) return origin !== 'null' && !/^(file|streamdeck):/.test(origin);
+  return !!site && site !== 'none';
+}
 function startControl(port, token, allowLan) {
   stopControl();
   store.controlPort = port; store.controlAllowLan = !!allowLan; setSecret('controlToken', token || ''); saveStore();
@@ -49,11 +58,7 @@ function startControl(port, token, allowLan) {
       const url = new URL(req.url, 'http://x');
       const tok = secret('controlToken');
       const given = req.headers['x-dummytuber-token'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
-      // A web page open in any browser could otherwise poke this port; tools (Stream Deck, DummyDeck, curl) send no Origin.
-      const origin = req.headers.origin;
-      const site = req.headers['sec-fetch-site'];       // browsers send no Origin on plain GETs (e.g. an <img> link), but do send this
-      if (!tok && req.method === 'GET' && site && site !== 'none' && site !== 'same-origin' && !(origin === 'null' || /^(file|streamdeck):/.test(origin || ''))) return reply(403, { ok: false, error: 'Requests from web pages need a token (set one in Stream integrations)' });
-      if (!tok && origin && origin !== 'null' && !/^(file|streamdeck):/.test(origin)) return reply(403, { ok: false, error: 'Requests from web pages need a token (set one in Stream integrations)' });
+      if (!tok && fromWebPage(req.headers)) return reply(403, { ok: false, error: 'Requests from web pages need a token (set one in Stream integrations)' });
       if (tok && given !== tok) return reply(401, { ok: false, error: 'Token required (X-DummyTuber-Token header or ?token=)' });
       try {
         if (url.pathname === '/api/state' && req.method === 'GET') return reply(200, await runInPage({ type: '_state' }));
@@ -128,17 +133,21 @@ async function twitchConnect() {
   openEventSub(URLS.twitchEventSub);
   return { ok: true, login: v.login };
 }
-function openEventSub(url) {
-  if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } }
-  setStatus('twitch', `connecting as ${tw.user.login}...`);
+// replacing: the socket Twitch asked us to move away from. Its subscriptions carry over to the new one, so they are not
+// made again, and it stays open until the new one is welcomed so that no events are missed.
+function openEventSub(url, replacing) {
+  if (tw.ws && tw.ws !== replacing) { try { tw.ws.close(); } catch (e) { /* closed */ } }
+  if (!replacing) setStatus('twitch', `connecting as ${tw.user.login}...`);
   const ws = new WS(url); tw.ws = ws;
   let keepaliveMs = 15000;
   const arm = () => { clearTimeout(tw.keepTimer); tw.keepTimer = setTimeout(() => { if (tw.ws === ws) ws.close(); }, keepaliveMs + 10000); };
   ws.onmessage = async (m) => {
     let j; try { j = JSON.parse(typeof m.data === 'string' ? m.data : m.data.toString()); } catch (e) { return; }
-    const type = j.metadata && j.metadata.message_type; arm();
+    const type = j.metadata && j.metadata.message_type;
+    if (tw.ws === ws) arm();
     if (type === 'session_welcome') {
       keepaliveMs = (j.payload.session.keepalive_timeout_seconds || 10) * 1000;
+      if (replacing) { try { replacing.close(); } catch (e) { /* closed */ } return; }
       const sid = j.payload.session.id, b = tw.user.id;
       const subs = [
         ['channel.channel_points_custom_reward_redemption.add', '1', { broadcaster_user_id: b }],
@@ -156,7 +165,7 @@ function openEventSub(url) {
       }
       setStatus('twitch', `connected as ${tw.user.login}` + (failed.length ? ` · not available: ${failed.join(', ')}` : ''));
     } else if (type === 'session_reconnect') {
-      openEventSub(j.payload.session.reconnect_url);
+      openEventSub(j.payload.session.reconnect_url, ws);
     } else if (type === 'notification') {
       const t = j.payload.subscription.type, e = j.payload.event || {};
       const user = e.user_name || e.chatter_user_name || e.from_broadcaster_user_name || e.user_login || 'someone';
@@ -170,8 +179,9 @@ function openEventSub(url) {
     }
   };
   ws.onclose = () => {
-    clearTimeout(tw.keepTimer);
+    if (replacing) { try { replacing.close(); } catch (e) { /* closed */ } }
     if (tw.ws !== ws) return;          // replaced (reconnect)
+    clearTimeout(tw.keepTimer);
     tw.ws = null;
     if (tw.stop) { setStatus('twitch', 'off'); return; }
     setStatus('twitch', 'disconnected, retrying in 5 s...');
@@ -261,6 +271,7 @@ function deckError(res) {
   if (res.status === 429) return (res.json && res.json.error) || 'Too many wrong PINs; wait a bit and try again.';
   return (res.json && res.json.error) || 'HTTP ' + res.status;
 }
+// buttons: [{ label, icon?, color?, body }], where body is a Control API action
 async function deckAddPage(deckPort, pin, buttons, control) {
   const base = `http://127.0.0.1:${deckPort || DECK_DEFAULT_PORT}`;
   let res;
@@ -270,16 +281,15 @@ async function deckAddPage(deckPort, pin, buttons, control) {
   let profiles = res.json.profiles || [];
 
   // Point DummyDeck's DummyTuber integration at this Control API (same PC), so native buttons work.
-  let native = false;
+  let native;
   try {
-    const cur = await deckCall(base, pin, 'GET', '/api/integrations/dummytuber');
-    if (cur.ok) {
-      const settings = { host: '127.0.0.1', port: control.port };
-      if (control.token) settings.token = control.token;
+    native = (await deckCall(base, pin, 'GET', '/api/integrations/dummytuber')).ok;
+    if (native) {
+      const settings = { host: '127.0.0.1', port: control.port, token: control.token || '' };
       const put = await deckCall(base, pin, 'PUT', '/api/integrations/dummytuber', { enabled: true, settings });
-      native = put.ok;
+      if (!put.ok) return { ok: false, error: "Couldn't set up DummyDeck's DummyTuber integration: " + deckError(put) };
     }
-  } catch (e) { native = false; }
+  } catch (e) { return { ok: false, error: `Lost the connection to DummyDeck (${e.message})` }; }
 
   const cols = 4, rows = Math.min(8, Math.max(1, Math.ceil(buttons.length / cols)));
   const actionFor = (b) => {
@@ -321,6 +331,7 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   ipcMain.handle('integ:discordWebhook', (_e, url) => { setSecret('discordWebhook', url || ''); return { ok: true }; });
   ipcMain.handle('integ:discordPost', (_e, text, png) => discordPost(text, png));
   ipcMain.handle('integ:deckAdd', (_e, port, pin, buttons) => {
+    if (!controlServer) return { ok: false, error: 'The Control API is not running, so the buttons would do nothing. Start it above first.' };
     store.deckPort = port; if (pin) setSecret('deckPin', pin); saveStore();
     return deckAddPage(port, pin || secret('deckPin'), buttons, { port: store.controlPort || 18765, token: secret('controlToken') });
   });

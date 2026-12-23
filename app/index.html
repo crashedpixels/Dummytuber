@@ -1255,13 +1255,15 @@ function setExpr(name, on) {
   if (!e) return false;
   e.on = on; if (e.btn) e.btn.classList.toggle('on', on); return true;
 }
+const BACKGROUNDS = ['color', 'green', 'magenta', 'checker'];
+const motionNames = () => Object.keys(DEMOS).concat(['stop']);
 async function runAction(a) {
   a = a || {};
   const type = String(a.type || '').toLowerCase();
   const secs = Math.max(0, Math.min(600, +a.seconds || 0));
   switch (type) {
     case '_state': return { ok: true, model: modelJson ? 'CrashDummyVillain' : null, expressions: expressions.map((e) => e.name), active: expressions.filter((e) => e.on).map((e) => e.name),
-      reactions: Object.keys(REACTIONS), motions: Object.keys(DEMOS), params: model ? model.ids : [], backgrounds: ['color', 'green', 'magenta', 'checker'] };
+      reactions: Object.keys(REACTIONS), motions: motionNames(), params: model ? model.ids : [], backgrounds: BACKGROUNDS };
     case 'expression': {
       const mode = String(a.mode || (secs ? 'timed' : 'toggle')).toLowerCase();
       const e = expressions.find((x) => x.name.toLowerCase() === String(a.name).toLowerCase());
@@ -1278,11 +1280,12 @@ async function runAction(a) {
     case 'motion': {
       const n = String(a.name || '').toLowerCase();
       if (n === 'stop') { demo.name = null; return { ok: true, message: 'Motion stopped' }; }
-      if (!DEMOS[n]) return { ok: false, error: 'No motion called ' + a.name };
+      if (!DEMOS[n]) return { ok: false, error: 'No motion called ' + a.name + ' (have: ' + motionNames().join(', ') + ')' };
       demo.name = n; demo.t = 0; return { ok: true, message: 'Motion ' + n };
     }
     case 'param': {
       if (!model || !(a.id in model.index)) return { ok: false, error: 'No parameter ' + a.id };
+      if (a.value === undefined || a.value === '' || !Number.isFinite(+a.value)) return { ok: false, error: 'A parameter needs a number as its value' };
       pinned.set(a.id, +a.value);
       clearTimeout(timers['p:' + a.id]);
       if (secs) timers['p:' + a.id] = setTimeout(() => pinned.delete(a.id), secs * 1000);
@@ -1290,7 +1293,11 @@ async function runAction(a) {
     }
     case 'unpin': pinned.clear(); document.querySelectorAll('.pin.on').forEach((p) => p.classList.remove('on')); return { ok: true, message: 'Unpinned' };
     case 'center': { const n = HUB.calibrate(); return { ok: n > 0, message: n ? 'Centered' : 'No tracker running' }; }
-    case 'background': { const m = String(a.mode || 'color'); $('#bgMode').value = m; $('#bgMode').onchange(); return { ok: true, message: 'Background ' + m }; }
+    case 'background': {
+      const m = String(a.mode || 'color').toLowerCase();
+      if (!BACKGROUNDS.includes(m)) return { ok: false, error: 'No background called ' + a.mode + ' (have: ' + BACKGROUNDS.join(', ') + ')' };
+      $('#bgMode').value = m; $('#bgMode').onchange(); return { ok: true, message: 'Background ' + m };
+    }
     case 'lighting': {
       if (!model || !model.is3D) return { ok: false, error: 'Lighting is for 3D models' };
       if (a.preset) return setLightPreset(a.preset) ? { ok: true, message: 'Lighting ' + a.preset } : { ok: false, error: 'No lighting preset ' + a.preset + ' (have: ' + Object.keys(LIGHT_PRESETS).join(', ') + ')' };
@@ -1304,7 +1311,7 @@ async function runAction(a) {
       if (!window.integBridge) return { ok: false, error: 'Discord needs the desktop app' };
       return window.integBridge.discordPost(String(a.text || ''), a.snapshot ? snapshotPng() : null);
     }
-    case 'rule': return window.DT_runRule ? window.DT_runRule(a.id || a.name) : { ok: false, error: 'No rules' };
+    case 'rule': return window.DT_runRule ? window.DT_runRule(a.id ?? a.name) : { ok: false, error: 'No rules' };
     default: return { ok: false, error: 'Unknown action type: ' + (a.type || '(none)') };
   }
 }
@@ -1384,8 +1391,8 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   function nameChoices(type) {
     if (type === 'reaction') return Object.keys(REACTIONS);
     if (type === 'expression') return expressions.map((e) => e.name);
-    if (type === 'motion') return Object.keys(DEMOS).concat(['stop']);
-    if (type === 'background') return ['color', 'green', 'magenta', 'checker'];
+    if (type === 'motion') return motionNames();
+    if (type === 'background') return BACKGROUNDS;
     if (type === 'id') return model ? model.ids : [];
     return null;
   }
@@ -1473,15 +1480,13 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   $('#dcTest').onclick = async () => { const r = await runAction({ type: 'discord_post', text: 'Hello from DummyTuber!', snapshot: true }); $('#dcSt').textContent = 'Discord: ' + (r.ok ? 'posted' : r.error); };
   $('#sdInstall').onclick = () => B.installStreamDeck().then((r) => { $('#odSt').textContent = r.ok ? 'Stream Deck: the plugin installer was opened.' : 'Stream Deck: ' + r.error; });
   $('#odAdd').onclick = async () => {
-    const port = +$('#ctlPort').value || 18765, tok = $('#ctlToken').value.trim();
-    const url = (type, extra) => ({ url: `http://127.0.0.1:${port}/api/action${tok ? '?token=' + encodeURIComponent(tok) : ''}`, body: Object.assign({ type }, extra) });
-    const btns = [];
-    expressions.forEach((e) => btns.push(Object.assign({ label: e.name, icon: '🎭' }, url('expression', { name: e.name }))));
-    btns.push(Object.assign({ label: 'Clear', icon: '🧽', color: '#5B6170' }, url('clear_expressions')));
+    // each body is a Control API action; integrations_main.js turns it into a DummyDeck button
+    const btns = expressions.map((e) => ({ label: e.name, icon: '🎭', body: { type: 'expression', name: e.name } }));
+    btns.push({ label: 'Clear', icon: '🧽', color: '#5B6170', body: { type: 'clear_expressions' } });
     const icons = { bonk: '🔨', nod: '👍', shake: '🙅', wave: '👋', laugh: '😂', spin_eyes: '🌀' };
-    Object.keys(REACTIONS).forEach((n) => btns.push(Object.assign({ label: n.replace('_', ' ').replace(/^./, (c) => c.toUpperCase()), icon: icons[n] || '✨', color: '#2C2F37' }, url('reaction', { name: n }))));
-    btns.push(Object.assign({ label: 'Center', icon: '🎯', color: '#5B6170' }, url('center')));
-    btns.push(Object.assign({ label: 'Green', icon: '🟩', color: '#1E7D3A' }, url('background', { mode: 'green' })));
+    Object.keys(REACTIONS).forEach((n) => btns.push({ label: n.replace('_', ' ').replace(/^./, (c) => c.toUpperCase()), icon: icons[n] || '✨', color: '#2C2F37', body: { type: 'reaction', name: n } }));
+    btns.push({ label: 'Center', icon: '🎯', color: '#5B6170', body: { type: 'center' } });
+    btns.push({ label: 'Green', icon: '🟩', color: '#1E7D3A', body: { type: 'background', mode: 'green' } });
     const r = await B.deckAdd(+$('#odPort').value || 8790, $('#odPin').value.trim(), btns);
     if (r.ok) { $('#odPin').value = ''; $('#odPin').placeholder = '(saved)'; }
     $('#odSt').textContent = r.ok
