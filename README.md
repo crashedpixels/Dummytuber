@@ -19,7 +19,8 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `kinect_main.js`, `tools/kinect_tracker.py` | Xbox Kinect v1 / v2 body tracking: the Python helper reads the skeleton (Windows SDKs, OpenNI2 + NiTE2, or a demo) and the manager turns it into body data. Setup: `KINECT.md` |
 | `sidecar.js` | Starts DummyTuber's Python helpers and reads their JSON-line output |
 | `obs_output.js` | The OBS browser source: passes each finished pose from the window to the page OBS opens (`?obs=1`) |
-| `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
+| `hue_main.js`, `youtube_main.js` | Philips Hue lights for rules, and YouTube live chat events |
+| `integrations_main.js` | Control API, Twitch and YouTube sign-in, Twitch EventSub, Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
 | `browser/` | Python server and start scripts for the no-install browser version |
@@ -37,6 +38,18 @@ npm start
 
 ## Throwing things
 **Test motions > Throw something** throws an emoji that hits the avatar's head; the OBS browser source shows it too. In a rule, choose **Throw at the avatar**. Its first box takes one or more emoji to pick from, `random`, or `{input}` for what the viewer typed with a channel-point reward. The second is how many, up to 30; `{amount}` throws as many as the raiders or bits.
+
+## YouTube
+**Stream integrations > YouTube** lets rules react to Super Chats and Stickers, new members, gifted memberships, member milestones, gifts (Jewels) and chat commands. It needs a Client ID and secret from your own free Google project. The steps are in DummyDeck's [setup guide](https://github.com/crashedpixels/DummyDeck/blob/main/docs/INTEGRATIONS.md#youtube), and the same ID and secret work in both apps. Paste them, press **Sign in** and enter the code on the page that opens.
+
+- DummyTuber looks once a minute whether you're live, then YouTube sends events as they happen, at most about 5 seconds late.
+- Google's daily limit is enough for about 8 hours of streaming. It is shared by all apps that use the project, so if DummyDeck does too, untick **Follow Super Chats and members** there.
+- **Min money** in a Super Chat rule is in the viewer's own currency.
+
+## Philips Hue
+**Stream integrations > Philips Hue** lets rules change your lights on any event. Press **Pair**, then the round button on your Hue Bridge within a minute. No online account is involved. Then add one of these to a rule:
+- **Hue lights: flash** blinks in a color for some seconds; the bridge then puts the lights back.
+- **Hue lights: color** and **Hue scene** stay, or go back to how the lights were after the seconds you enter.
 
 ## OBS browser source
 **View > OBS browser source** shows an address (normally `http://127.0.0.1:18766/?obs=1`). Add it in OBS as a Browser source to get the avatar on a transparent background. DummyTuber must stay open: it does the tracking, and OBS only draws the result. Edits in the rig editor show in OBS once you press **Install in DummyTuber**.

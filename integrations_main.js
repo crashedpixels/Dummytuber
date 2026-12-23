@@ -3,18 +3,24 @@
 //    Touch Portal etc. can call to trigger expressions, motions and more. Actions run in the page (renderer).
 //  - Twitch: Device Code sign-in, then EventSub over WebSocket for channel point redemptions, chat commands,
 //    follows, subs, gift subs, bits and raids.
+//  - YouTube: the same kind of sign-in, then live chat events (youtube_main.js).
+//  - Philips Hue: lights that rules can change (hue_main.js).
 //  - Discord: a bot (Gateway WebSocket) that reads "!commands" in your server, and webhooks to post messages / snapshots.
-// Secrets (Twitch tokens, Discord bot token, webhook URL) are stored encrypted with Electron's safeStorage.
+// Secrets (Twitch and Google tokens, Hue key, Discord bot token, webhook URL) are stored encrypted with Electron's safeStorage.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { safeStorage, shell } = require('electron');
+const { createHue } = require('./hue_main');
+const { createYouTube } = require('./youtube_main');
 const WS = globalThis.WebSocket || require('ws');
 
 const URLS = {            // overridable for testing
   twitchId: process.env.DT_TWITCH_ID_URL || 'https://id.twitch.tv',
   twitchApi: process.env.DT_TWITCH_API_URL || 'https://api.twitch.tv',
   twitchEventSub: process.env.DT_TWITCH_EVENTSUB_URL || 'wss://eventsub.wss.twitch.tv/ws',
+  google: process.env.DT_GOOGLE_URL || 'https://oauth2.googleapis.com',
+  youtube: process.env.DT_YOUTUBE_API_URL || 'https://youtube.googleapis.com',
   discordApi: process.env.DT_DISCORD_API_URL || 'https://discord.com/api/v10',
   discordGateway: process.env.DT_DISCORD_GATEWAY_URL || 'wss://gateway.discord.gg/?v=10&encoding=json',
 };
@@ -24,7 +30,7 @@ let send = () => {};              // (channel, ...args) -> renderer
 let runInPage = async () => ({ ok: false, error: 'not ready' });
 let store = {};                   // persisted settings (secrets encrypted)
 let STORE_PATH = null;
-const status = { control: 'off', twitch: 'off', discord: 'off' };
+const status = { control: 'off', twitch: 'off', youtube: 'off', discord: 'off', hue: 'off' };
 const setStatus = (k, v) => { status[k] = v; send('integ:status', { ...status }); };
 const event = (ev) => send('integ:event', ev);
 
@@ -82,53 +88,62 @@ function stopControl() { if (controlServer) { controlServer.close(); controlServ
 
 // ------------------------------------------------------------ Twitch
 const tw = { ws: null, user: null, stop: false, keepTimer: null, refreshing: null };
-async function twFetch(url, opts = {}) {
+async function jsonFetch(url, opts = {}) {
   const r = await fetch(url, opts);
   const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : {}; } catch (e) { j = { raw: txt }; }
-  if (!r.ok) { const err = new Error((j && (j.message || j.error)) || 'HTTP ' + r.status); err.status = r.status; err.body = j; throw err; }
+  if (!r.ok) { const err = new Error((j && (j.message || (j.error && j.error.message) || j.error)) || 'HTTP ' + r.status); err.status = r.status; err.body = j; throw err; }
   return j;
 }
 const form = (o) => new URLSearchParams(o).toString();
-async function twitchSignIn(clientId) {
-  store.twitchClientId = clientId; saveStore();
-  const d = await twFetch(URLS.twitchId + '/oauth2/device', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ client_id: clientId, scopes: TWITCH_SCOPES.join(' ') }) });
-  setStatus('twitch', `enter code ${d.user_code} at ${d.verification_uri}`);
-  shell.openExternal(d.verification_uri);
-  send('integ:twitchCode', { code: d.user_code, uri: d.verification_uri });
+const postForm = (url, o) => jsonFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(o) });
+// Sign-in with a code on the service's own page (OAuth's device flow). Resolves to the tokens.
+let signIns = {};                 // the newest one per service counts
+async function deviceSignIn({ key, channel, deviceUrl, tokenUrl, ask, poll }) {
+  const mine = signIns[key] = (signIns[key] || 0) + 1;
+  const d = await postForm(deviceUrl, ask);
+  const uri = d.verification_uri || d.verification_url;
+  setStatus(key, `enter code ${d.user_code} at ${uri}`);
+  shell.openExternal(uri);
+  send(channel, { code: d.user_code, uri });
   const until = Date.now() + d.expires_in * 1000;
-  let interval = (d.interval || 5) * 1000;
+  let interval = (d.interval ?? 5) * 1000;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, interval));
-    try {
-      const t = await twFetch(URLS.twitchId + '/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: form({ client_id: clientId, scopes: TWITCH_SCOPES.join(' '), device_code: d.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }) });
-      setSecret('twitchAccess', t.access_token); setSecret('twitchRefresh', t.refresh_token || '');
-      return twitchConnect();
-    } catch (e) {
-      const m = String(e.message || '');
-      if (/authorization_pending/i.test(m)) continue;
+    if (signIns[key] !== mine) throw Object.assign(new Error('cancelled'), { cancelled: true });
+    try { return await postForm(tokenUrl, { ...poll, device_code: d.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }); }
+    catch (e) {
+      const m = String((e.body && e.body.error) || '') + ' ' + String(e.message || '');
+      if (/authorization_pending/i.test(m) || !e.status) continue;       // no status: the network was away for a moment
       if (/slow_down/i.test(m)) { interval += 5000; continue; }
-      setStatus('twitch', 'sign-in failed: ' + m); return { ok: false, error: m };
+      throw new Error('sign-in failed: ' + e.message);
     }
   }
-  setStatus('twitch', 'sign-in timed out'); return { ok: false, error: 'timed out' };
+  throw new Error('sign-in timed out');
+}
+async function twitchSignIn(clientId) {
+  store.twitchClientId = clientId; saveStore();
+  const scopes = TWITCH_SCOPES.join(' ');
+  const t = await deviceSignIn({ key: 'twitch', channel: 'integ:twitchCode', deviceUrl: URLS.twitchId + '/oauth2/device', tokenUrl: URLS.twitchId + '/oauth2/token',
+    ask: { client_id: clientId, scopes }, poll: { client_id: clientId, scopes } });
+  setSecret('twitchAccess', t.access_token); setSecret('twitchRefresh', t.refresh_token || '');
+  return twitchConnect();
 }
 async function twRefresh() {
   const rt = secret('twitchRefresh'); if (!rt) throw new Error('Signed out. Sign in to Twitch again.');
-  const t = await twFetch(URLS.twitchId + '/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  const t = await jsonFetch(URLS.twitchId + '/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form({ client_id: store.twitchClientId, grant_type: 'refresh_token', refresh_token: rt }) });
   setSecret('twitchAccess', t.access_token); if (t.refresh_token) setSecret('twitchRefresh', t.refresh_token);
 }
 async function helix(method, p, body) {
-  const call = () => twFetch(URLS.twitchApi + '/helix' + p, { method, headers: { 'Client-Id': store.twitchClientId, Authorization: 'Bearer ' + secret('twitchAccess'), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const call = () => jsonFetch(URLS.twitchApi + '/helix' + p, { method, headers: { 'Client-Id': store.twitchClientId, Authorization: 'Bearer ' + secret('twitchAccess'), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   try { return await call(); } catch (e) { if (e.status === 401) { await twRefresh(); return call(); } throw e; }
 }
 async function twitchConnect() {
   tw.stop = false;
   if (!secret('twitchAccess')) { setStatus('twitch', 'not signed in'); return { ok: false, error: 'not signed in' }; }
   let v;
-  try { v = await twFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); }
-  catch (e) { if (e.status === 401) { try { await twRefresh(); v = await twFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); } catch (e2) { setStatus('twitch', e2.message); return { ok: false, error: e2.message }; } } else { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; } }
+  try { v = await jsonFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); }
+  catch (e) { if (e.status === 401) { try { await twRefresh(); v = await jsonFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); } catch (e2) { setStatus('twitch', e2.message); return { ok: false, error: e2.message }; } } else { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; } }
   tw.user = { id: v.user_id, login: v.login };
   openEventSub(URLS.twitchEventSub);
   return { ok: true, login: v.login };
@@ -195,6 +210,54 @@ async function twitchRewards() {
   catch (e) { return { ok: false, error: e.message }; }
 }
 function twitchStop(signOut) { tw.stop = true; if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } } tw.ws = null; if (signOut) { setSecret('twitchAccess', ''); setSecret('twitchRefresh', ''); } setStatus('twitch', 'off'); }
+
+// ------------------------------------------------------------ YouTube
+// Needs a Client ID and secret from the user's own Google project (the same ones as in DummyDeck will do).
+let youtubeRenewing = null;
+async function youtubeSignIn(clientId, clientSecret) {
+  store.youtubeClientId = clientId; if (clientSecret) setSecret('youtubeSecret', clientSecret); saveStore();
+  if (!secret('youtubeSecret')) throw new Error('paste the Client secret too');
+  const t = await deviceSignIn({ key: 'youtube', channel: 'integ:youtubeCode', deviceUrl: URLS.google + '/device/code', tokenUrl: URLS.google + '/token',
+    ask: { client_id: clientId, scope: 'https://www.googleapis.com/auth/youtube' }, poll: { client_id: clientId, client_secret: secret('youtubeSecret') } });
+  setSecret('youtubeAccess', t.access_token); setSecret('youtubeRefresh', t.refresh_token || '');
+  return youtube.start();
+}
+function youtubeRenew() {
+  youtubeRenewing = youtubeRenewing || (async () => {
+    try {
+      if (!secret('youtubeRefresh')) throw Object.assign(new Error('no sign-in'), { status: 400 });
+      const t = await postForm(URLS.google + '/token', { client_id: store.youtubeClientId, client_secret: secret('youtubeSecret'), grant_type: 'refresh_token', refresh_token: secret('youtubeRefresh') });
+      setSecret('youtubeAccess', t.access_token);
+    } catch (e) {
+      if (!e.status || e.status >= 500) throw e;       // Google is away, the sign-in is still good
+      setSecret('youtubeAccess', ''); setSecret('youtubeRefresh', '');
+      throw Object.assign(new Error('signed out. Press Sign in again. If this happens every week, set your Google project to "In production".'), { signedOut: true });
+    } finally { youtubeRenewing = null; }
+  })();
+  return youtubeRenewing;
+}
+async function youtubeApi(route, query, { stream } = {}) {
+  for (let again = false; ; again = true) {
+    const r = await fetch(`${URLS.youtube}${route}?${form(query)}`, { headers: { Authorization: 'Bearer ' + secret('youtubeAccess') }, signal: AbortSignal.timeout(stream ? 60000 : 15000) });
+    if (r.ok) return stream ? r : r.json();
+    if (r.status === 401 && !again) { await youtubeRenew(); continue; }
+    let error = {}; try { const j = await r.json(); error = (Array.isArray(j) ? j[0] : j).error || {}; } catch (e) { /* not JSON */ }
+    const reason = ((error.errors || [])[0] || {}).reason || '';
+    throw Object.assign(new Error(String(error.message || 'HTTP ' + r.status).replace(/<[^>]*>/g, '')), { status: r.status, reason, quota: /quota|dailyLimit/i.test(reason) });
+  }
+}
+const youtube = createYouTube({ api: youtubeApi, event, setStatus: (v) => setStatus('youtube', v) });
+function youtubeStop(signOut) {
+  signIns.youtube = (signIns.youtube || 0) + 1; youtube.stop();
+  if (!signOut) return;
+  const token = secret('youtubeRefresh'); if (token) postForm(URLS.google + '/revoke', { token }).catch(() => {});
+  setSecret('youtubeAccess', ''); setSecret('youtubeRefresh', '');
+}
+
+// ------------------------------------------------------------ Philips Hue
+const hue = createHue({ setStatus: (v) => setStatus('hue', v), store: {
+  get: () => ({ address: store.hueAddress, paired: store.huePaired, certificate: store.hueCertificate, key: secret('hueKey') }),
+  set: (o) => { for (const k of ['address', 'paired', 'certificate']) if (k in o) store['hue' + k[0].toUpperCase() + k.slice(1)] = o[k]; if ('key' in o) setSecret('hueKey', o.key); saveStore(); } } });
 
 // ------------------------------------------------------------ Discord
 const dc = { ws: null, stop: false, hb: null, seq: null, user: null };
@@ -334,7 +397,8 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   ipcMain.handle('integ:get', () => ({ status, controlPort: store.controlPort || 18765, controlAllowLan: !!store.controlAllowLan, controlToken: secret('controlToken'),
     twitchClientId: store.twitchClientId || '', twitchSignedIn: !!secret('twitchAccess'), discordPrefix: store.discordPrefix || '!', discordChannel: store.discordChannel || '',
     discordHasToken: !!secret('discordToken'), discordHasWebhook: !!secret('discordWebhook'), deckPort: store.deckPort || DECK_DEFAULT_PORT,
-    deckHasPin: !!secret('deckPin') }));
+    deckHasPin: !!secret('deckPin'), youtubeClientId: store.youtubeClientId || '', youtubeHasSecret: !!secret('youtubeSecret'),
+    hueAddress: store.hueAddress || '', huePaired: !!secret('hueKey') }));
   ipcMain.handle('integ:control', async (_e, on, port, token, lan) => {
     if (!on) { stopControl(); return { ok: true }; }
     const moved = port !== (store.controlPort || 18765) || (token || '') !== secret('controlToken');
@@ -343,10 +407,17 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
     const put = await deckLink(deckBase(store.deckPort), secret('deckPin'), { port, token }).catch((e) => ({ ok: false, json: { error: e.message } }));
     return { ...r, deck: put.ok ? 'DummyDeck: updated with the new port and token.' : "DummyDeck still has the old port or token (" + deckError(put) + '). Press "Add DummyTuber page to DummyDeck" when it is running.' };
   });
-  ipcMain.handle('integ:twitchSignIn', (_e, clientId) => twitchSignIn(clientId).catch((e) => { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; }));
+  ipcMain.handle('integ:twitchSignIn', (_e, clientId) => twitchSignIn(clientId).catch((e) => { if (!e.cancelled) setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; }));
   ipcMain.handle('integ:twitchConnect', () => twitchConnect());
   ipcMain.handle('integ:twitchStop', (_e, signOut) => twitchStop(signOut));
   ipcMain.handle('integ:twitchRewards', () => twitchRewards());
+  ipcMain.handle('integ:youtubeSignIn', (_e, id, sec) => youtubeSignIn(id, sec).catch((e) => { if (!e.cancelled) setStatus('youtube', 'error: ' + e.message); return { ok: false, error: e.message }; }));
+  ipcMain.handle('integ:youtubeConnect', () => { if (secret('youtubeRefresh')) return youtube.start(); setStatus('youtube', 'not signed in'); return { ok: false, error: 'not signed in' }; });
+  ipcMain.handle('integ:youtubeStop', (_e, signOut) => youtubeStop(signOut));
+  ipcMain.handle('integ:huePair', (_e, address) => hue.pair(address));
+  ipcMain.handle('integ:hueLoad', () => hue.load());
+  ipcMain.handle('integ:hueForget', () => hue.forget());
+  ipcMain.handle('integ:hueRun', (_e, action) => hue.run(action));
   ipcMain.handle('integ:discordConnect', (_e, token, prefix, channel) => { store.discordChannel = channel || ''; saveStore(); return discordConnect(token, prefix); });
   ipcMain.handle('integ:discordStop', () => discordStop());
   ipcMain.handle('integ:discordWebhook', (_e, url) => { setSecret('discordWebhook', url || ''); return { ok: true }; });
@@ -368,6 +439,8 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   // start what was on last time
   startControl(store.controlPort || 18765, secret('controlToken'), !!store.controlAllowLan);
   if (store.twitchAuto && secret('twitchAccess')) twitchConnect();
+  if (store.youtubeAuto && secret('youtubeRefresh')) youtube.start();
+  hue.connect();
   if (store.discordAuto && secret('discordToken')) discordConnect();
   ipcMain.handle('integ:auto', (_e, k, v) => { store[k] = !!v; saveStore(); });
 }

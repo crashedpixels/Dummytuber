@@ -24,6 +24,8 @@
       "preload.js",
       "trackers_main.js",
       "integrations_main.js",
+      "hue_main.js",
+      "youtube_main.js",
       "obs_output.js",
       "tools/**/*",
       "sidecar.js",

@@ -216,7 +216,7 @@
 
   <details id="integDetails">
     <summary>Stream integrations</summary>
-    <div id="integNote" class="hint" style="display:none">Twitch, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
+    <div id="integNote" class="hint" style="display:none">Twitch, YouTube, Philips Hue, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
     <div id="integNet">
       <div class="ed-sec">Control API</div><div class="hint">Stream Deck, DummyDeck and scripts send actions here.</div>
       <div class="row ig"><label>Port</label><input id="ctlPort" size="6" value="18765"><label>Token</label><input id="ctlToken" size="10" placeholder="optional"><label><input type="checkbox" id="ctlLan"> Allow other devices</label><button id="ctlGo">Restart</button></div>
@@ -224,6 +224,13 @@
       <div class="ed-sec">Twitch</div>
       <div class="row ig"><label>Client ID</label><input id="twId" size="22" placeholder="from dev.twitch.tv"><button id="twSign">Sign in</button><button id="twGo">Connect</button><button id="twOut">Sign out</button></div>
       <div class="hint" id="twSt"></div>
+      <div class="ed-sec">YouTube</div>
+      <div class="row ig"><label>Client ID</label><input id="ytId" size="16" placeholder="from Google Cloud"><label>Secret</label><input id="ytSecret" type="password" size="10"></div>
+      <div class="row ig"><button id="ytSign">Sign in</button><button id="ytGo">Connect</button><button id="ytOut">Sign out</button></div>
+      <div class="hint" id="ytSt"></div>
+      <div class="ed-sec">Philips Hue</div>
+      <div class="row ig"><label>Bridge address</label><input id="hueIp" size="14" placeholder="empty: find it"><button id="huePair">Pair</button><button id="hueOut">Forget</button></div>
+      <div class="hint" id="hueSt"></div>
       <div class="ed-sec">Discord</div>
       <div class="row ig"><label>Bot token</label><input id="dcToken" type="password" size="16" placeholder="(saved)"><label>Prefix</label><input id="dcPrefix" size="2" value="!"></div>
       <div class="row ig"><label>Channel ID</label><input id="dcChan" size="18" placeholder="any channel"><button id="dcGo">Connect</button></div>
@@ -1354,6 +1361,7 @@ async function runAction(a) {
       if (!window.integBridge) return { ok: false, error: 'Discord needs the desktop app' };
       return window.integBridge.discordPost(String(a.text || ''), a.snapshot ? snapshotPng() : null);
     }
+    case 'hue_flash': case 'hue_set': case 'hue_scene': return window.integBridge ? window.integBridge.hueRun({ ...a, type }) : { ok: false, error: 'Philips Hue needs the desktop app' };
     case 'deck_press': return window.integBridge ? window.integBridge.deckPress(a.pad) : { ok: false, error: 'DummyDeck needs the desktop app' };
     case 'rule': return window.DT_runRule ? window.DT_runRule(a.id ?? a.name) : { ok: false, error: 'No rules' };
     default: return { ok: false, error: 'Unknown action type: ' + (a.type || '(none)') };
@@ -1476,14 +1484,22 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     'twitch:giftsub': ['Twitch gift subs', ''],
     'twitch:cheer': ['Twitch cheer (bits)', ''],
     'twitch:raid': ['Twitch raid', ''],
+    'youtube:chat': ['YouTube chat command', 'Command, e.g. !wave'],
+    'youtube:superchat': ['YouTube Super Chat or Sticker', ''],
+    'youtube:member': ['YouTube new member', ''],
+    'youtube:giftmember': ['YouTube gifted memberships', ''],
+    'youtube:milestone': ['YouTube member milestone', ''],
+    'youtube:gift': ['YouTube gift (Jewels)', ''],
     'discord:command': ['Discord command', 'Command, e.g. !bonk'],
   };
-  const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts' };
+  const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts',
+    'youtube:superchat': 'Min money', 'youtube:giftmember': 'Min gifts', 'youtube:milestone': 'Min months', 'youtube:gift': 'Min Jewels' };
   const ACTS = {   // action type -> fields shown in the editor
     reaction: ['Reaction', 'name'], throw: ['Throw at the avatar', 'item', 'count'], frame: ['Camera', 'name'], expression: ['Expression', 'name', 'seconds'], clear_expressions: ['Clear expressions'],
     motion: ['Test motion', 'name'], param: ['Set parameter', 'id', 'value', 'seconds'], center: ['Center tracking'],
     background: ['Background', 'mode'], discord_post: ['Post to Discord', 'text', 'snapshot'],
     lighting: ['Lighting (3D)', 'preset'], deck_press: ['Press DummyDeck pad', 'pad'],
+    hue_flash: ['Hue lights: flash', 'light', 'color', 'seconds'], hue_set: ['Hue lights: color', 'light', 'color', 'brightness', 'back'], hue_scene: ['Hue scene', 'scene', 'back'],
   };
   const EXAMPLES = [
     { on: true, name: 'Bonk redemption', trig: 'twitch:redemption', match: 'Bonk', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] },
@@ -1493,6 +1509,10 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     { on: true, name: 'Sub hype', trig: 'twitch:sub', cooldown: 3, actions: [{ type: 'reaction', name: 'laugh' }] },
     { on: true, name: 'Big cheer', trig: 'twitch:cheer', min: 100, cooldown: 5, actions: [{ type: 'expression', name: 'Shocked', seconds: 4 }, { type: 'reaction', name: 'laugh' }] },
     { on: true, name: 'Raid!', trig: 'twitch:raid', cooldown: 10, actions: [{ type: 'expression', name: 'Shocked', seconds: 5 }, { type: 'reaction', name: 'shake' }] },
+    { on: true, name: 'Super Chat', trig: 'youtube:superchat', cooldown: 3, actions: [{ type: 'throw', item: 'random', count: 5 }, { type: 'reaction', name: 'laugh' }] },
+    { on: true, name: 'New YouTube member', trig: 'youtube:member', cooldown: 3, actions: [{ type: 'reaction', name: 'wave' }] },
+    { on: false, name: 'Super Chat lights', trig: 'youtube:superchat', cooldown: 3, actions: [{ type: 'hue_flash', color: '#ff0033', seconds: 4 }] },
+    { on: false, name: 'Twitch sub lights', trig: 'twitch:sub', cooldown: 3, actions: [{ type: 'hue_set', color: '#9146ff', seconds: 10 }] },
     { on: true, name: 'Discord bonk', trig: 'discord:command', match: '!bonk', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] },
     { on: false, name: 'Raid shout-out on Discord', trig: 'twitch:raid', cooldown: 60, actions: [{ type: 'discord_post', text: '{user} just raided with {amount} viewers!', snapshot: true }] },
   ];
@@ -1534,7 +1554,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   };
 
   // -------- rules editor
-  const optList = (names, cur) => names.map((n) => `<option ${n === cur ? 'selected' : ''}>${n}</option>`).join('');
+  const optList = (names, cur) => (cur && !names.includes(cur) ? [cur, ...names] : names).map((n) => `<option ${n === cur ? 'selected' : ''}>${n}</option>`).join('');
   const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   function nameChoices(type) {
     if (type === 'reaction') return Object.keys(REACTIONS);
@@ -1543,9 +1563,12 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     if (type === 'frame') return FRAMES;
     if (type === 'background') return BACKGROUNDS;
     if (type === 'id') return model ? model.ids : [];
+    if (type === 'light') return ['All lights', ...hueHas.lights.filter((l) => l !== 'All lights')];
+    if (type === 'scene') return hueHas.scenes.length ? hueHas.scenes : null;
     if (type === 'preset') return Object.keys(LIGHT_PRESETS);
     return null;
   }
+  let hueHas = { lights: [], scenes: [] };       // names on the Hue Bridge, once paired
   let deckPads = [];                             // [{ id, name }] from DummyDeck, once connected
   function padSelect(cur, j) {
     const list = deckPads.some((p) => p.id === cur) ? deckPads : [{ id: cur || '', name: cur ? `(${decodeURIComponent(cur)})` : deckPads.length ? 'Choose a pad' : 'Connect to DummyDeck above' }, ...deckPads];
@@ -1557,10 +1580,12 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     for (const fld of f.slice(1)) {
       const key = fld === 'mode' ? 'mode' : fld;
       const ch = nameChoices(fld === 'name' ? a.type : fld === 'mode' ? 'background' : fld);
-      if (fld === 'pad') h += padSelect(a.pad, j);
+      if (fld === 'back') h += `<label>for</label><input data-k="seconds" data-j="${j}" size="4" placeholder="stay" title="Seconds until the lights go back to how they were. Empty: they stay." value="${esc(a.seconds)}"><label>s</label>`;
+      else if (fld === 'color') h += `<input type="color" data-k="color" data-j="${j}" value="${/^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#ff0000'}">`;
+      else if (fld === 'pad') h += padSelect(a.pad, j);
       else if (ch) h += `<select data-k="${key}" data-j="${j}">${optList(ch, a[key])}</select>`;
       else if (fld === 'snapshot') h += `<label><input type="checkbox" data-k="snapshot" data-j="${j}" ${a.snapshot ? 'checked' : ''}> with picture</label>`;
-      else h += `<input data-k="${key}" data-j="${j}" size="${fld === 'text' || fld === 'item' ? 22 : 4}" placeholder="${{ seconds: 'secs', item: 'emoji, random or {input}', count: 'how many' }[fld] || fld}" value="${esc(a[key])}">`;
+      else h += `<input data-k="${key}" data-j="${j}" size="${fld === 'text' || fld === 'item' ? 22 : 4}" placeholder="${{ seconds: 'secs', item: 'emoji, random or {input}', count: 'how many', brightness: '%' }[fld] || fld}" value="${esc(a[key])}">`;
     }
     return `<div class="act">→ ${h}<button data-del="${j}" title="Remove this action">✕</button></div>`;
   }
@@ -1581,8 +1606,8 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
         const k = el.dataset.k, v = el.type === 'checkbox' ? el.checked : el.value;
         if (el.dataset.j !== undefined) {
           const a = r.actions[+el.dataset.j];
-          if (k === 'type') { r.actions[+el.dataset.j] = { type: v }; const ch = nameChoices(v === 'background' ? 'background' : v); if (ch && ch.length) r.actions[+el.dataset.j][v === 'background' ? 'mode' : v === 'param' ? 'id' : 'name'] = ch[0]; if (v === 'param') r.actions[+el.dataset.j].id = (nameChoices('id') || [''])[0]; if (v === 'lighting') r.actions[+el.dataset.j].preset = nameChoices('preset')[0]; }
-          else a[k] = ['seconds', 'value'].includes(k) ? (v === '' ? undefined : +v) : v;
+          if (k === 'type') { r.actions[+el.dataset.j] = { type: v }; const ch = nameChoices(v === 'background' ? 'background' : v); if (ch && ch.length) r.actions[+el.dataset.j][v === 'background' ? 'mode' : v === 'param' ? 'id' : 'name'] = ch[0]; if (v === 'param') r.actions[+el.dataset.j].id = (nameChoices('id') || [''])[0]; if (v === 'lighting') r.actions[+el.dataset.j].preset = nameChoices('preset')[0]; if (v === 'hue_flash' || v === 'hue_set') Object.assign(r.actions[+el.dataset.j], { light: 'All lights', color: '#ff0000', seconds: v === 'hue_flash' ? 3 : 10 }); if (v === 'hue_scene') r.actions[+el.dataset.j].scene = (nameChoices('scene') || [''])[0]; }
+          else a[k] = ['seconds', 'value', 'brightness'].includes(k) ? (v === '' ? undefined : +v) : v;
         } else r[k] = ['cooldown', 'min'].includes(k) ? (v === '' ? undefined : +v) : v;
         saveRules(); if (['trig', 'type', 'on'].includes(k)) draw();
       });
@@ -1601,16 +1626,24 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
 
   // -------- desktop connections
   B.onEvent(onEvent);
+  let hueSeen = '';
   const showStatus = (st) => {
     $('#ctlSt').textContent = 'Control API: ' + st.control;
     $('#twSt').textContent = 'Twitch: ' + st.twitch;
     $('#dcSt').textContent = 'Discord: ' + st.discord;
+    $('#ytSt').textContent = 'YouTube: ' + st.youtube;
+    $('#hueSt').textContent = 'Hue: ' + st.hue;
+    $('#ytGo').textContent = /^(connect|error)/.test(st.youtube) ? 'Stop' : 'Connect';
+    if (st.hue === 'connected' && hueSeen !== st.hue) B.hueLoad().then((r) => { if (r.ok) { hueHas = r; draw(); } });
+    hueSeen = st.hue;
     $('#twGo').textContent = /^(connect|disconnected)/.test(st.twitch) ? 'Stop' : 'Connect';
     $('#dcGo').textContent = /^(connect|disconnected)/.test(st.discord) ? 'Stop' : 'Connect';
   };
   B.onStatus(showStatus);
   B.onTwitchCode((c) => { $('#twSt').textContent = `Twitch: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
+  B.onYoutubeCode((c) => { $('#ytSt').textContent = `YouTube: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
   B.get().then((g) => {
+    $('#ytId').value = g.youtubeClientId; $('#ytSecret').placeholder = g.youtubeHasSecret ? '(saved)' : 'secret'; $('#hueIp').value = g.hueAddress;
     $('#ctlPort').value = g.controlPort; $('#ctlToken').value = g.controlToken || ''; $('#ctlLan').checked = g.controlAllowLan;
     $('#twId').value = g.twitchClientId; $('#dcPrefix').value = g.discordPrefix; $('#dcChan').value = g.discordChannel; $('#odPort').value = g.deckPort; if (g.deckHasPin) $('#odPin').placeholder = '(saved)';
     if (g.discordHasWebhook) $('#dcHook').placeholder = '(saved)';
@@ -1627,6 +1660,18 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     const r = await B.twitchConnect(); if (r.ok) B.auto('twitchAuto', true);
   };
   $('#twOut').onclick = () => { B.twitchStop(true); B.auto('twitchAuto', false); };
+  $('#ytSign').onclick = async () => {
+    const id = $('#ytId').value.trim(); if (!id) { $('#ytSt').textContent = 'YouTube: paste your Client ID and secret first (see README).'; return; }
+    const r = await B.youtubeSignIn(id, $('#ytSecret').value.trim());
+    if (r.ok) { B.auto('youtubeAuto', true); $('#ytSecret').value = ''; $('#ytSecret').placeholder = '(saved)'; }
+  };
+  $('#ytGo').onclick = async () => {
+    if ($('#ytGo').textContent === 'Stop') { await B.youtubeStop(false); B.auto('youtubeAuto', false); return; }
+    const r = await B.youtubeConnect(); if (r.ok) B.auto('youtubeAuto', true);
+  };
+  $('#ytOut').onclick = () => { B.youtubeStop(true); B.auto('youtubeAuto', false); };
+  $('#huePair').onclick = () => B.huePair($('#hueIp').value.trim());
+  $('#hueOut').onclick = () => { B.hueForget(); hueHas = { lights: [], scenes: [] }; draw(); };
   $('#dcGo').onclick = async () => {
     if ($('#dcGo').textContent === 'Stop') { await B.discordStop(); B.auto('discordAuto', false); return; }
     const r = await B.discordConnect($('#dcToken').value.trim(), $('#dcPrefix').value.trim() || '!', $('#dcChan').value.trim());
