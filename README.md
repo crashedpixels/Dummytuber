@@ -18,6 +18,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `trackers_main.js` | Network trackers: VTube Studio phone app, iFacialMocap, VMC (OSC), OpenSeeFace, plus the Kinect |
 | `kinect_main.js`, `tools/kinect_tracker.py` | Xbox Kinect v1 / v2 body tracking: the Python helper reads the skeleton (Windows SDKs, OpenNI2 + NiTE2, or a demo) and the manager turns it into body data. Setup: `KINECT.md` |
 | `sidecar.js` | Starts DummyTuber's Python helpers and reads their JSON-line output |
+| `obs_output.js` | The OBS browser source: passes each finished pose from the window to the page OBS opens (`?obs=1`) |
 | `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
@@ -33,6 +34,11 @@ npm install
 ```bash
 npm start
 ```
+
+## OBS browser source
+**View > OBS browser source** shows an address (normally `http://127.0.0.1:18766/?obs=1`). Add it in OBS as a Browser source to get the avatar on a transparent background. DummyTuber must stay open: it does the tracking, and OBS only draws the result. Edits in the rig editor show in OBS once you press **Install in DummyTuber**.
+
+The app always uses port 18766 for its own page, because saved settings and rules belong to that address. If another program has the port, DummyTuber uses a random one for that run, and your saved settings are missing until the port is free again. `DT_APP_PORT` picks another port.
 
 ## Releases
 GitHub builds the Linux AppImage and the Windows exe and attaches them to a release (`.github/workflows/release.yml`):

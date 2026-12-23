@@ -259,10 +259,10 @@ async function discordPost(text, pngBase64) {
 // Buttons are native "dummytuber" actions, so they light up on the phone while an expression is on.
 // Older servers without integrations get plain webhook buttons instead.
 const DECK_DEFAULT_PORT = 8790;
-async function deckCall(base, pin, method, route, body) {
+async function deckCall(base, pin, method, route, body, timeout = 8000) {
   const headers = { 'X-DummyDeck-Pin': pin || '' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const r = await fetch(base + route, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await fetch(base + route, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
   let j = {}; try { j = await r.json(); } catch (e) { /* not JSON */ }
   return { status: r.status, ok: r.ok, json: j };
 }
@@ -271,12 +271,35 @@ function deckError(res) {
   if (res.status === 429) return (res.json && res.json.error) || 'Too many wrong PINs; wait a bit and try again.';
   return (res.json && res.json.error) || 'HTTP ' + res.status;
 }
+const deckBase = (port) => `http://127.0.0.1:${port || DECK_DEFAULT_PORT}`;
+const deckUnreachable = (base, e) => `Couldn't reach DummyDeck at ${base} (${e.message}). Is the DummyDeck server running on this PC?`;
+const padId = (page, button) => encodeURIComponent(page) + '/' + encodeURIComponent(button);
+// Every pad on every page, for the rule editor: [{ id, name }]
+async function deckPads(deckPort, pin) {
+  const base = deckBase(deckPort);
+  let res; try { res = await deckCall(base, pin, 'GET', '/api/profiles'); } catch (e) { return { ok: false, error: deckUnreachable(base, e) }; }
+  if (!res.ok) return { ok: false, error: deckError(res) };
+  return { ok: true, pads: (res.json.profiles || []).flatMap((p) => (p.buttons || []).map((b) => ({ id: padId(p.id, b.id), name: `${p.name || p.id}: ${b.label || b.icon || b.id}` }))) };
+}
+async function deckPress(deckPort, pin, pad) {
+  if (!pin) return { ok: false, error: 'Connect to DummyDeck first (Stream Deck and DummyDeck, above)' };
+  const base = deckBase(deckPort), [page, button] = String(pad || '').split('/').map(decodeURIComponent);
+  if (!button) return { ok: false, error: 'No DummyDeck pad chosen' };
+  let res;       // a pad can run a long sequence, so give it time
+  try { res = await deckCall(base, pin, 'POST', '/api/press', { profile_id: page, button_id: button }, 120000); } catch (e) { return { ok: false, error: deckUnreachable(base, e) }; }
+  if (res.status === 404) return { ok: false, error: 'This DummyDeck is too old to press pads for other apps. Update it.' };
+  if (!res.ok) return { ok: false, error: deckError(res) };
+  return res.json.ok ? { ok: true, message: 'DummyDeck: ' + res.json.message } : { ok: false, error: 'DummyDeck: ' + res.json.message };
+}
+// Tell DummyDeck where this Control API is
+const deckLink = (base, pin, control) => deckCall(base, pin, 'PUT', '/api/integrations/dummytuber',
+  { enabled: true, settings: { host: '127.0.0.1', port: control.port, token: control.token || '' } });
 // buttons: [{ label, icon?, color?, body }], where body is a Control API action
 async function deckAddPage(deckPort, pin, buttons, control) {
-  const base = `http://127.0.0.1:${deckPort || DECK_DEFAULT_PORT}`;
+  const base = deckBase(deckPort);
   let res;
   try { res = await deckCall(base, pin, 'GET', '/api/profiles'); }
-  catch (e) { return { ok: false, error: `Couldn't reach DummyDeck at ${base} (${e.message}). Is the DummyDeck server running on this PC?` }; }
+  catch (e) { return { ok: false, error: deckUnreachable(base, e) }; }
   if (!res.ok) return { ok: false, error: deckError(res) };
   let profiles = res.json.profiles || [];
 
@@ -285,8 +308,7 @@ async function deckAddPage(deckPort, pin, buttons, control) {
   try {
     native = (await deckCall(base, pin, 'GET', '/api/integrations/dummytuber')).ok;
     if (native) {
-      const settings = { host: '127.0.0.1', port: control.port, token: control.token || '' };
-      const put = await deckCall(base, pin, 'PUT', '/api/integrations/dummytuber', { enabled: true, settings });
+      const put = await deckLink(base, pin, control);
       if (!put.ok) return { ok: false, error: "Couldn't set up DummyDeck's DummyTuber integration: " + deckError(put) };
     }
   } catch (e) { return { ok: false, error: `Lost the connection to DummyDeck (${e.message})` }; }
@@ -321,7 +343,14 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
     twitchClientId: store.twitchClientId || '', twitchSignedIn: !!secret('twitchAccess'), discordPrefix: store.discordPrefix || '!', discordChannel: store.discordChannel || '',
     discordHasToken: !!secret('discordToken'), discordHasWebhook: !!secret('discordWebhook'), deckPort: store.deckPort || DECK_DEFAULT_PORT,
     deckHasPin: !!secret('deckPin') }));
-  ipcMain.handle('integ:control', (_e, on, port, token, lan) => (on ? startControl(port, token, lan) : (stopControl(), { ok: true })));
+  ipcMain.handle('integ:control', async (_e, on, port, token, lan) => {
+    if (!on) { stopControl(); return { ok: true }; }
+    const moved = port !== (store.controlPort || 18765) || (token || '') !== secret('controlToken');
+    const r = await startControl(port, token, lan);
+    if (!r.ok || !moved || !store.deckLinked) return r;
+    const put = await deckLink(deckBase(store.deckPort), secret('deckPin'), { port, token }).catch((e) => ({ ok: false, json: { error: e.message } }));
+    return { ...r, deck: put.ok ? 'DummyDeck: updated with the new port and token.' : "DummyDeck still has the old port or token (" + deckError(put) + '). Press "Add DummyTuber page to DummyDeck" when it is running.' };
+  });
   ipcMain.handle('integ:twitchSignIn', (_e, clientId) => twitchSignIn(clientId).catch((e) => { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; }));
   ipcMain.handle('integ:twitchConnect', () => twitchConnect());
   ipcMain.handle('integ:twitchStop', (_e, signOut) => twitchStop(signOut));
@@ -330,10 +359,19 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   ipcMain.handle('integ:discordStop', () => discordStop());
   ipcMain.handle('integ:discordWebhook', (_e, url) => { setSecret('discordWebhook', url || ''); return { ok: true }; });
   ipcMain.handle('integ:discordPost', (_e, text, png) => discordPost(text, png));
-  ipcMain.handle('integ:deckAdd', (_e, port, pin, buttons) => {
+  ipcMain.handle('integ:deckPads', async (_e, port, pin) => {
+    if (!pin && !secret('deckPin')) return { ok: false, error: 'Enter the 6-digit PIN DummyDeck shows.' };
+    const r = await deckPads(port || store.deckPort, pin || secret('deckPin'));
+    if (r.ok) { if (port) store.deckPort = port; if (pin) setSecret('deckPin', pin); saveStore(); }
+    return r;
+  });
+  ipcMain.handle('integ:deckPress', (_e, pad) => deckPress(store.deckPort, secret('deckPin'), pad));
+  ipcMain.handle('integ:deckAdd', async (_e, port, pin, buttons) => {
     if (!controlServer) return { ok: false, error: 'The Control API is not running, so the buttons would do nothing. Start it above first.' };
     store.deckPort = port; if (pin) setSecret('deckPin', pin); saveStore();
-    return deckAddPage(port, pin || secret('deckPin'), buttons, { port: store.controlPort || 18765, token: secret('controlToken') });
+    const r = await deckAddPage(port, pin || secret('deckPin'), buttons, { port: store.controlPort || 18765, token: secret('controlToken') });
+    if (r.ok && r.native) { store.deckLinked = true; saveStore(); }
+    return r;
   });
   // start what was on last time
   startControl(store.controlPort || 18765, secret('controlToken'), !!store.controlAllowLan);

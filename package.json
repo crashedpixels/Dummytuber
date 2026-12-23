@@ -24,6 +24,7 @@
       "preload.js",
       "trackers_main.js",
       "integrations_main.js",
+      "obs_output.js",
       "tools/**/*",
       "sidecar.js",
       "kinect_main.js",

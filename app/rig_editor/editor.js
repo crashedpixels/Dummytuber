@@ -551,6 +551,7 @@ export function startEditor(ctx) {
         btn.textContent = 'Installing...';
         const r = await fetch('api/install', { method: 'POST', body: blob });
         const j = await r.json(); if (!j.ok) throw new Error(j.error);
+        ctx.onInstalled(j.model);
         if (E.server) await save();
         status('Installed: DummyTuber now opens this model, and exports/' + name + '.zip is ready for VTube Studio');
         $('edOut').innerHTML = `Installed in models/${name}. <a href="exports/${name}.zip" download>Download the VTube Studio zip</a>`;

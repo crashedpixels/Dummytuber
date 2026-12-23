@@ -4,6 +4,7 @@
 //   body: { torso: { yaw, pitch, roll }, arms: { L: { up, low }, R: { up, low } } }   (L/R = the person's own sides;
 //         up = upper arm swung out from hanging, degrees; low = elbow bend relative to the upper arm, degrees)
 const dgram = require('dgram');
+const os = require('os');
 const path = require('path');
 const { KinectManager } = require('./kinect_main');
 
@@ -241,4 +242,6 @@ function status() {
   } else out[id] = { port: S.opts.port, packets: S.count, faces: S.faces || 0, from: S.from || null, info: S.infoAt && Date.now() - S.infoAt < 3000 ? S.info : null, lastMs: S.last ? Date.now() - S.last : null };
   return out;
 }
-module.exports = { start, stop, status, stopAll: () => Object.keys(SOURCES).forEach(stop), setEmitter: (f) => { emit = f; }, oscParse, DEFAULT_PORT };
+// this PC's addresses on the local network, to type into tracker apps on other devices
+const addresses = () => Object.values(os.networkInterfaces()).flat().filter((a) => a.family === 'IPv4' && !a.internal).map((a) => a.address);
+module.exports = { start, addresses, stop, status, stopAll: () => Object.keys(SOURCES).forEach(stop), setEmitter: (f) => { emit = f; }, oscParse, DEFAULT_PORT };

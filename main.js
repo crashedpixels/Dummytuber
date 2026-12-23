@@ -4,6 +4,7 @@
 const { app, BrowserWindow, Menu, shell, session, dialog, ipcMain } = require('electron');
 const trackers = require('./trackers_main');
 const integrations = require('./integrations_main');
+const obs = require('./obs_output');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -141,10 +142,21 @@ function resolve(urlPath) {
   const p = path.join(root, ...parts);
   return p.startsWith(root) ? p : null;
 }
+// The port stays the same between starts: the page's saved settings and rules belong to its address, and OBS needs an
+// address to point at. If something else has the port, any free one is used for this run.
+const APP_PORT = +process.env.DT_APP_PORT || 18766;
+// Other websites open on this PC must not reach the app: the Host check stops DNS rebinding, the Origin check stops
+// cross-site posts.
+function fromThisApp(req) {
+  const hosts = [`127.0.0.1:${PORT}`, `localhost:${PORT}`], origin = req.headers.origin;
+  return hosts.includes(req.headers.host) && (!origin || hosts.some((h) => origin === 'http://' + h));
+}
 function startServer() {
   const srv = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     const send = (code, obj) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(b); };
+    if (!fromThisApp(req)) return send(403, { ok: false, error: 'Refused' });
+    if (url.pathname.startsWith('/live/') && obs.handle(req, res, url.pathname)) return;
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'GET' && url.pathname === '/api/project') { try { return send(200, loadProject()); } catch (e) { return send(500, { ok: false, error: e.message }); } }
       const chunks = [];
@@ -167,7 +179,11 @@ function startServer() {
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(p).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     fs.createReadStream(p).pipe(res);
   });
-  return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv.address().port)));
+  return new Promise((ok, fail) => {
+    srv.on('error', (e) => { if (e.code === 'EADDRINUSE' && srv.triedPort !== 0) srv.listen(srv.triedPort = 0, '127.0.0.1'); else fail(e); });
+    srv.on('listening', () => { PORT = srv.address().port; ok(PORT); });
+    srv.listen(APP_PORT, '127.0.0.1');
+  });
 }
 
 // ------------------------------------------------------------ window + menu
@@ -221,11 +237,15 @@ app.whenReady().then(async () => {
   // the webcam (face tracking) and mic (lip sync) are used only inside this window
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['media', 'mediaKeySystem', 'clipboard-sanitized-write'].includes(perm)));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => ['media'].includes(perm));
-  PORT = await startServer();
+  await startServer();
   trackers.setEmitter((id, frame) => { if (win && !win.isDestroyed()) win.webContents.send('tracker:frame', id, frame); });
   ipcMain.handle('tracker:start', (_e, id, kind, opts) => trackers.start(id, kind, opts));
   ipcMain.handle('tracker:stop', (_e, id) => trackers.stop(id));
   ipcMain.handle('tracker:status', () => trackers.status());
+  ipcMain.handle('tracker:addresses', () => trackers.addresses());
+  ipcMain.handle('live:info', () => ({ url: `http://127.0.0.1:${PORT}/?obs=1`, fixed: PORT === APP_PORT, viewers: obs.viewers() }));
+  ipcMain.on('live:send', (_e, kind, data) => obs.send(kind, data));
+  obs.setOnViewers((n) => { if (win && !win.isDestroyed()) win.webContents.send('live:viewers', n); });
   ipcMain.handle('integ:installStreamDeck', () => installStreamDeck());
   // integrations: actions requested over the control API / by Twitch & Discord rules run in the page
   const pending = new Map(); let seq = 0;

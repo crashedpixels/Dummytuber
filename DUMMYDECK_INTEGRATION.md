@@ -19,8 +19,14 @@ The two talk in both directions on the same PC.
 ## DummyDeck → DummyTuber
 DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) calls the Control API below. It has the same host, port and token settings as the Add page step fills in.
 
+## Rules press DummyDeck pads (DummyTuber → DummyDeck)
+- A rule's **Press DummyDeck pad** action calls `POST /api/press` with `{profile_id, button_id}`. Through DummyDeck, a Twitch or Discord event can then reach OBS, GoXLR, DummyPSC, DummyLauncher and anything else a pad controls.
+- **Connect to DummyDeck** saves the PIN and fills the pad list.
+- Only rules can do this. The Control API refuses `deck_press`, since it may have no token and would otherwise be a way around DummyDeck's PIN.
+- DummyDeck refuses to press pads that run a DummyTuber rule, because the two could trigger each other without end.
+
 ## DummyTuber control API (what DummyDeck calls)
-- `GET  /api/state` → `{ok, expressions[], active[], reactions[], motions[], params[], backgrounds[]}`
+- `GET  /api/state` → `{ok, expressions[], active[], reactions[], motions[], params[], backgrounds[], rules[], lighting[]}` (`lighting` is empty unless a 3D model is open)
 - `POST /api/action` with a body of one of:
   - `{type:"expression", name, mode?: toggle|on|off, seconds?}`
   - `{type:"clear_expressions"}`
@@ -41,8 +47,8 @@ DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) c
 
 ## Keeping the two in step
 - Names are matched without regard to case on both sides. The bundled model's expressions are `Angry`, `Shocked` and `SmugWink`; DummyDeck's sample page uses them.
-- DummyDeck's action list is `ops` in `desktop/integrations/dummytuber.py`. It leaves out `param`, `unpin`, `lighting`, `snapshot` and an expression's `seconds`; use a `webhook` action for those.
-- After changing the Control API's port or token, press **Add DummyTuber page to DummyDeck** again (or edit DummyDeck's Integrations). The change is not sent on its own.
+- DummyDeck's action list is `ops` in `desktop/integrations/dummytuber.py`. It leaves out `snapshot` and the separate light settings (it has the presets); use a `webhook` action for those.
+- After **Add DummyTuber page to DummyDeck** has worked once, changing the Control API's port or token also updates DummyDeck. If DummyDeck isn't running at that moment, DummyTuber says so; press the button again later.
 
 ## Notes
 - **Port clash solved:** DummyDeck now defaults to 8790, so it no longer collides with the DummyTuber browser version's 8765.

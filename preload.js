@@ -4,7 +4,13 @@ contextBridge.exposeInMainWorld('trackerBridge', {
   start: (id, kind, opts) => ipcRenderer.invoke('tracker:start', id, kind, opts),
   stop: (id) => ipcRenderer.invoke('tracker:stop', id),
   status: () => ipcRenderer.invoke('tracker:status'),
+  addresses: () => ipcRenderer.invoke('tracker:addresses'),
   onFrame: (cb) => ipcRenderer.on('tracker:frame', (_e, id, frame) => cb(id, frame)),
+});
+contextBridge.exposeInMainWorld('liveBridge', {
+  info: () => ipcRenderer.invoke('live:info'),
+  send: (kind, data) => ipcRenderer.send('live:send', kind, data),
+  onViewers: (cb) => ipcRenderer.on('live:viewers', (_e, n) => cb(n)),
 });
 contextBridge.exposeInMainWorld('integBridge', {
   get: () => ipcRenderer.invoke('integ:get'),
@@ -18,6 +24,8 @@ contextBridge.exposeInMainWorld('integBridge', {
   discordWebhook: (url) => ipcRenderer.invoke('integ:discordWebhook', url),
   discordPost: (text, png) => ipcRenderer.invoke('integ:discordPost', text, png),
   deckAdd: (port, pin, buttons) => ipcRenderer.invoke('integ:deckAdd', port, pin, buttons),
+  deckPads: (port, pin) => ipcRenderer.invoke('integ:deckPads', port, pin),
+  deckPress: (pad) => ipcRenderer.invoke('integ:deckPress', pad),
   installStreamDeck: () => ipcRenderer.invoke('integ:installStreamDeck'),
   auto: (k, v) => ipcRenderer.invoke('integ:auto', k, v),
   onStatus: (cb) => ipcRenderer.on('integ:status', (_e, s) => cb(s)),
