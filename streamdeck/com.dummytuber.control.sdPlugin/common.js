@@ -16,6 +16,7 @@ const DT = {
     if (uuid.endsWith('.expression')) return { type: 'expression', name: s.name || 'Angry', mode: s.mode || 'toggle', seconds: +s.seconds || undefined };
     if (uuid.endsWith('.reaction')) return { type: 'reaction', name: s.name || 'bonk' };
     const t = s.command || 'clear_expressions';
+    if (t === 'throw') return { type: 'throw', item: s.item || 'random', count: 1 };
     if (t === 'background') return { type: 'background', mode: s.mode || 'green' };
     if (t === 'rule') return { type: 'rule', name: s.rule || '' };
     if (t === 'custom') { try { return JSON.parse(s.json || '{}'); } catch (e) { return { type: '' }; } }

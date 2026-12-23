@@ -35,6 +35,9 @@ npm install
 npm start
 ```
 
+## Throwing things
+**Test motions > Throw something** throws an emoji that hits the avatar's head; the OBS browser source shows it too. In a rule, choose **Throw at the avatar**. Its first box takes one or more emoji to pick from, `random`, or `{input}` for what the viewer typed with a channel-point reward. The second is how many, up to 30; `{amount}` throws as many as the raiders or bits.
+
 ## OBS browser source
 **View > OBS browser source** shows an address (normally `http://127.0.0.1:18766/?obs=1`). Add it in OBS as a Browser source to get the avatar on a transparent background. DummyTuber must stay open: it does the tracking, and OBS only draws the result. Edits in the rig editor show in OBS once you press **Install in DummyTuber**.
 

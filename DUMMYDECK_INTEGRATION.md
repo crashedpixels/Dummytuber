@@ -31,6 +31,8 @@ DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) c
   - `{type:"expression", name, mode?: toggle|on|off, seconds?}`
   - `{type:"clear_expressions"}`
   - `{type:"reaction", name}`, where name is bonk, nod, shake, wave, laugh or spin_eyes
+  - `{type:"throw", item?, count?}`, which throws things at the avatar: one or more emoji to choose from (anything else, such as `random`, picks from a list), up to 30 at once
+  - `{type:"frame", name}`, where name is face, upper or full
   - `{type:"motion", name}`, where name is tour, sway, look, talk or stop
   - `{type:"param", id, value, seconds?}` and `{type:"unpin"}`
   - `{type:"center"}`

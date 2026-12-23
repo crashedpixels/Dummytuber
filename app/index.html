@@ -61,6 +61,7 @@
   /* rig editor */
   #edRef, #edOverlay { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
   #stage canvas#gl { position: relative; z-index: 1; }
+  #fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; display: none; }
   #edOverlay { z-index: 2; cursor: default; }
   body.editing #edRef, body.editing #edOverlay { display: block; }
   #edLeft { position: fixed; left: 0; top: 0; bottom: 0; width: 230px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; display: none; z-index: 3; }
@@ -85,7 +86,7 @@
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="edRef"></canvas><canvas id="gl"></canvas><canvas id="gl3d"></canvas><canvas id="edOverlay"></canvas><div id="edBanner"></div></div>
+<div id="stage"><canvas id="edRef"></canvas><canvas id="gl"></canvas><canvas id="gl3d"></canvas><canvas id="fx"></canvas><canvas id="edOverlay"></canvas><div id="edBanner"></div></div>
 <div id="edLeft"><div class="ed-sec" style="margin:10px 10px 4px">Parts (front at top)</div><ul id="edLayers"></ul></div>
 <video id="cam" playsinline muted></video>
 <div id="drop">Drop a model folder (the one with the .model3.json) or a .vrm file</div>
@@ -275,6 +276,7 @@
       <button data-demo="look">Look left / right</button>
       <button data-demo="talk">Talk</button>
       <button data-react="bonk">Bonk</button><button data-react="nod">Nod</button><button data-react="shake">Shake</button><button data-react="wave">Wave</button><button data-react="laugh">Laugh</button><button data-react="spin_eyes">Spin eyes</button>
+      <button id="btnThrow">Throw something</button>
       <button data-demo="stop">Stop</button>
     </div>
     <div class="row"><button id="btnRec">Record video</button><small id="recInfo"></small></div>
@@ -1256,14 +1258,20 @@ const REACTIONS = {
   laugh: { len: 2.2, f(t, o) { const e = clamp((2.2 - t) / 0.4, 0, 1); o.ParamMouthOpenY = e * (0.35 + 0.35 * Math.abs(Math.sin(t * 11))); o.ParamMouthForm = e; o.ParamAngleY = e * 5 * Math.sin(t * 11); o.ParamEyeLOpenMul = 1 - 0.6 * e; o.ParamEyeROpenMul = 1 - 0.6 * e; } },
   spin_eyes: { len: 2, f(t, o) { o.ParamEyeBallX = Math.cos(t * 9); o.ParamEyeBallY = Math.sin(t * 9); } },
 };
-const reacting = [];             // { name, t }
-function playReaction(name) { if (!REACTIONS[name]) return false; reacting.push({ name, t: 0 }); return true; }
+// A thrown thing hits: the head snaps away from the side it came from (side: -1 left, 1 right on screen)
+const HIT = { len: 0.7, f(t, o, side) { const k = Math.exp(-t * 6); o.ParamAngleX = -14 * side * k; o.ParamAngleZ = 11 * side * k * Math.cos(t * 16); o.ParamAngleY = -7 * k; o.ParamEyeLOpenMul = o.ParamEyeROpenMul = t < 0.2 ? 0.05 : 1; } };
+const reacting = [];             // { motion, t, side? }
+function playReaction(name) { if (!REACTIONS[name]) return false; reacting.push({ motion: REACTIONS[name], t: 0 }); return true; }
+function playHit(side) {         // the newest replaces the others, so a pile of tomatoes can't break the neck
+  for (let i = reacting.length - 1; i >= 0; i--) if (reacting[i].motion === HIT) reacting.splice(i, 1);
+  reacting.push({ motion: HIT, t: 0, side });
+}
 function reactionOffsets(dt) {
   const o = {};
   for (let i = reacting.length - 1; i >= 0; i--) {
     const r = reacting[i]; r.t += dt;
-    const R = REACTIONS[r.name]; if (r.t > R.len) { reacting.splice(i, 1); continue; }
-    const one = {}; R.f(r.t, one);
+    const R = r.motion; if (r.t > R.len) { reacting.splice(i, 1); continue; }
+    const one = {}; R.f(r.t, one, r.side);
     for (const [k, v] of Object.entries(one)) o[k] = k.endsWith('Mul') ? (o[k] ?? 1) * v : (o[k] || 0) + v;
   }
   return o;
@@ -1277,6 +1285,7 @@ function setExpr(name, on) {
   if (!e) return false;
   e.on = on; if (e.btn) e.btn.classList.toggle('on', on); return true;
 }
+const FRAMES = ['face', 'upper', 'full'];
 const BACKGROUNDS = ['color', 'green', 'magenta', 'checker'];
 const motionNames = () => Object.keys(DEMOS).concat(['stop']);
 async function runAction(a) {
@@ -1300,6 +1309,13 @@ async function runAction(a) {
     }
     case 'clear_expressions': expressions.forEach((x) => setExpr(x.name, false)); return { ok: true, message: 'Expressions cleared' };
     case 'reaction': return playReaction(String(a.name || '').toLowerCase()) ? { ok: true, message: 'Reaction ' + a.name } : { ok: false, error: 'No reaction called ' + a.name + ' (have: ' + Object.keys(REACTIONS).join(', ') + ')' };
+    case 'throw': return throwThings(a.item, a.count);
+    case 'frame': {
+      const n = String(a.name || 'upper').toLowerCase();
+      if (!FRAMES.includes(n)) return { ok: false, error: 'No camera called ' + a.name + ' (have: ' + FRAMES.join(', ') + ')' };
+      if (!model) return { ok: false, error: 'No avatar is showing' };
+      frame(n); return { ok: true, message: 'Camera: ' + n };
+    }
     case 'motion': {
       const n = String(a.name || '').toLowerCase();
       if (n === 'stop') { demo.name = null; return { ok: true, message: 'Motion stopped' }; }
@@ -1343,30 +1359,106 @@ async function runAction(a) {
     default: return { ok: false, error: 'Unknown action type: ' + (a.type || '(none)') };
   }
 }
-// A square picture of just the avatar, for a pad: transparent, and cropped to its upper part when it is taller than wide.
-function avatarPicture(size) {
-  if (!model) return null;
+// Where the avatar is on its canvas, in pixels: { x, y, w, h } around it and { headX, headY } for its head.
+// The scene must have been drawn without a background (bare).
+function avatarBounds() {
   const src = model.is3D ? model.canvas : canvas, c = document.createElement('canvas');
   const k = Math.min(1, 256 / Math.max(src.width, src.height, 1));     // a small copy is enough to find the avatar
   c.width = Math.max(1, Math.round(src.width * k)); c.height = Math.max(1, Math.round(src.height * k));
   const small = c.getContext('2d', { willReadFrequently: true });
+  small.drawImage(src, 0, 0, c.width, c.height);
+  const px = small.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, x1 = -1, y0 = c.height, y1 = -1;
+  const solid = (x, y) => px[(y * c.width + x) * 4 + 3] > 20;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (solid(x, y)) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  if (x1 < 0) return null;
+  // the head: the middle of what's in the avatar's upper part, however much of the body is in view
+  const depth = Math.max(1, Math.min(y1 - y0, (x1 - x0) * 0.8) * 0.5);
+  let sum = 0, n = 0;
+  for (let y = y0; y <= Math.min(y1, y0 + depth); y++) for (let x = x0; x <= x1; x++) if (solid(x, y)) { sum += x; n++; }
+  return { x: x0 / k, y: y0 / k, w: (x1 - x0 + 1) / k, h: (y1 - y0 + 1) / k, headX: sum / n / k, headY: (y0 + depth * 0.7) / k };
+}
+// Runs fn while the scene is drawn without a background, then draws it normally again.
+function whileBare(fn) { bare = true; try { render(model); return fn(); } finally { bare = false; render(model); } }
+// A square picture of just the avatar, for a pad: transparent, and cropped to its upper part when it is taller than wide.
+function avatarPicture(size) {
+  if (!model) return null;
+  const src = model.is3D ? model.canvas : canvas;
   const out = document.createElement('canvas'); out.width = out.height = size;
-  bare = true;
-  try {
-    render(model); small.drawImage(src, 0, 0, c.width, c.height);
-    const px = small.getImageData(0, 0, c.width, c.height).data;
-    let x0 = c.width, x1 = -1, y0 = c.height, y1 = -1;
-    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (px[(y * c.width + x) * 4 + 3] > 20) {
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-    }
-    if (x1 < 0) return null;
-    const w = (x1 - x0 + 1) / k, h = (y1 - y0 + 1) / k, side = w * 1.06;
-    const top = h > side ? y0 / k - w * 0.03 : (y0 / k + h / 2) - side / 2;
-    out.getContext('2d').drawImage(src, x0 / k + w / 2 - side / 2, top, side, side, 0, 0, size, size);
-  } finally { bare = false; render(model); }
-  return out.toDataURL('image/png').split(',')[1];
+  const found = whileBare(() => {
+    const b = avatarBounds(); if (!b) return false;
+    const side = b.w * 1.06, top = b.h > side ? b.y - b.w * 0.03 : b.y + b.h / 2 - side / 2;
+    out.getContext('2d').drawImage(src, b.x + b.w / 2 - side / 2, top, side, side, 0, 0, size, size);
+    return true;
+  });
+  return found ? out.toDataURL('image/png').split(',')[1] : null;
 }
 function snapshotPng() { render(model); return model && model.is3D ? model.snapshot() : canvas.toDataURL('image/png').split(',')[1]; }
+// ------------------------------------------------------------------ throwing things at the avatar. The window decides what flies
+// and passes it on, so the OBS page shows the same throw.
+const THROWABLES = ['🍅', '🥕', '🐟', '🍰', '🧦', '👟', '🎁', '🍕', '🌹', '🦆', '🥚', '🧸'];
+const MAX_THROWN = 30, FLIGHT = 0.55, SPACING = 0.09;
+const EMOJI = /\p{RI}{2}|\p{Extended_Pictographic}\p{EMod}?\uFE0F?(?:\u200D\p{Extended_Pictographic}\p{EMod}?\uFE0F?)*/gu;
+const fx = (() => {
+  const c = $('#fx'), g = c.getContext('2d');
+  let flying = [], onHit = () => {};
+  const pictures = new Map();
+  function picture(emoji) {      // text is slow to draw and turn every frame, a picture isn't
+    if (!pictures.has(emoji)) {
+      const p = document.createElement('canvas'); p.width = p.height = 160;
+      const q = p.getContext('2d'); q.font = '120px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle';
+      q.fillText(emoji, 80, 88); pictures.set(emoji, p);
+    }
+    return pictures.get(emoji);
+  }
+  function add(items) {
+    if (!model) return;
+    const src = model.is3D ? model.canvas : canvas, b = whileBare(avatarBounds);
+    const at = b && src.width && src.height ? { x: b.headX / src.width, y: b.headY / src.height, r: Math.min(b.w / src.width, 0.6) * 0.16 } : { x: 0.5, y: 0.35, r: 0.05 };
+    for (const i of items) flying.push({ ...i, t: -i.wait, at: { x: at.x + i.dx * at.r, y: at.y + i.dy * at.r }, hit: false });
+  }
+  function draw(dt) {
+    if (!flying.length) { if (c.style.display !== 'none') c.style.display = 'none'; return; }
+    c.style.display = 'block';
+    const w = c.clientWidth, h = c.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const size = Math.min(w, h) * 0.13;
+    flying = flying.filter((f) => {
+      f.t += dt;
+      if (f.t < 0) return true;
+      const hx = f.at.x * w, hy = f.at.y * h;
+      let x, y;
+      if (f.t < FLIGHT) {        // in an arc from beside the picture
+        const k = f.t / FLIGHT, fromX = f.side < 0 ? -size : w + size, fromY = h * f.from;
+        x = fromX + (hx - fromX) * k; y = fromY + (hy - fromY) * k - Math.sin(Math.PI * k) * h * 0.16;
+      } else {                   // bounces back and falls
+        if (!f.hit) { f.hit = true; onHit(f.side); }
+        const s = f.t - FLIGHT;
+        x = hx + f.side * w * f.bounce * s; y = hy - h * 0.55 * s + h * 1.9 * s * s;
+      }
+      if (y > h + size) return false;
+      g.save(); g.translate(x, y); g.rotate(f.spin * f.t); g.drawImage(picture(f.emoji), -size / 2, -size / 2, size, size); g.restore();
+      return true;
+    });
+  }
+  return { add, draw, count: () => flying.length, setOnHit: (f) => { onHit = f; } };
+})();
+function throwThings(item, count) {
+  if (!model) return { ok: false, error: 'No avatar is showing' };
+  const n = Math.min(MAX_THROWN - fx.count(), Math.max(1, Math.round(+count) || 1));
+  if (n < 1) return { ok: false, error: 'Enough is flying already' };
+  const wanted = String(item ?? '').match(EMOJI) || THROWABLES;       // text without an emoji, such as "random"
+  const pick = (list) => list[Math.floor(Math.random() * list.length)], between = (a, b) => a + Math.random() * (b - a);
+  const items = Array.from({ length: n }, (_, i) => ({ emoji: pick(wanted), side: pick([-1, 1]), wait: i * SPACING, from: between(0.35, 0.9),
+    spin: between(4, 11) * pick([-1, 1]), bounce: between(0.15, 0.45), dx: between(-1, 1), dy: between(-1, 1) }));
+  fx.add(items); live.sendThrow(items);
+  return { ok: true, message: `Threw ${n === 1 ? items[0].emoji : n + ' things'}` };
+}
+$('#btnThrow').onclick = () => throwThings('random', 1);
+if (!OBS_PAGE) fx.setOnHit(playHit);     // OBS gets the head's movement with the pose
 window.DT_runAction = runAction;
 window.DT_reactions = () => Object.keys(REACTIONS);
 if (window.integBridge) window.integBridge.onRun((a) => (
@@ -1388,13 +1480,14 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   };
   const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts' };
   const ACTS = {   // action type -> fields shown in the editor
-    reaction: ['Reaction', 'name'], expression: ['Expression', 'name', 'seconds'], clear_expressions: ['Clear expressions'],
+    reaction: ['Reaction', 'name'], throw: ['Throw at the avatar', 'item', 'count'], frame: ['Camera', 'name'], expression: ['Expression', 'name', 'seconds'], clear_expressions: ['Clear expressions'],
     motion: ['Test motion', 'name'], param: ['Set parameter', 'id', 'value', 'seconds'], center: ['Center tracking'],
     background: ['Background', 'mode'], discord_post: ['Post to Discord', 'text', 'snapshot'],
     lighting: ['Lighting (3D)', 'preset'], deck_press: ['Press DummyDeck pad', 'pad'],
   };
   const EXAMPLES = [
     { on: true, name: 'Bonk redemption', trig: 'twitch:redemption', match: 'Bonk', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] },
+    { on: true, name: 'Throw redemption', trig: 'twitch:redemption', match: 'Throw something', cooldown: 0, actions: [{ type: 'throw', item: '{input}', count: 1 }] },
     { on: true, name: 'Wave in chat', trig: 'twitch:chat', match: '!wave', cooldown: 10, actions: [{ type: 'reaction', name: 'wave' }] },
     { on: true, name: 'Thank followers', trig: 'twitch:follow', cooldown: 3, actions: [{ type: 'reaction', name: 'nod' }] },
     { on: true, name: 'Sub hype', trig: 'twitch:sub', cooldown: 3, actions: [{ type: 'reaction', name: 'laugh' }] },
@@ -1411,7 +1504,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   async function fire(rule, ev) {
     lastRun.set(rule, performance.now());
     for (const a of rule.actions) {
-      const act = Object.assign({}, a); if (act.text) act.text = fill(act.text, ev);
+      const act = Object.assign({}, a); for (const k of ['text', 'item', 'count']) if (act[k]) act[k] = fill(act[k], ev);
       const r = await runAction(act);
       log(`  ${rule.name || 'rule'}: ${r.ok ? (r.message || act.type) : 'failed: ' + r.error}`);
     }
@@ -1447,6 +1540,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     if (type === 'reaction') return Object.keys(REACTIONS);
     if (type === 'expression') return expressions.map((e) => e.name);
     if (type === 'motion') return motionNames();
+    if (type === 'frame') return FRAMES;
     if (type === 'background') return BACKGROUNDS;
     if (type === 'id') return model ? model.ids : [];
     if (type === 'preset') return Object.keys(LIGHT_PRESETS);
@@ -1466,7 +1560,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
       if (fld === 'pad') h += padSelect(a.pad, j);
       else if (ch) h += `<select data-k="${key}" data-j="${j}">${optList(ch, a[key])}</select>`;
       else if (fld === 'snapshot') h += `<label><input type="checkbox" data-k="snapshot" data-j="${j}" ${a.snapshot ? 'checked' : ''}> with picture</label>`;
-      else h += `<input data-k="${key}" data-j="${j}" size="${fld === 'text' ? 22 : 4}" placeholder="${fld === 'seconds' ? 'secs' : fld}" value="${esc(a[key])}">`;
+      else h += `<input data-k="${key}" data-j="${j}" size="${fld === 'text' || fld === 'item' ? 22 : 4}" placeholder="${{ seconds: 'secs', item: 'emoji, random or {input}', count: 'how many' }[fld] || fld}" value="${esc(a[key])}">`;
     }
     return `<div class="act">→ ${h}<button data-del="${j}" title="Remove this action">✕</button></div>`;
   }
@@ -1554,6 +1648,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     btns.push({ label: 'Clear', icon: '🧽', color: '#5B6170', body: { type: 'clear_expressions' } });
     const icons = { bonk: '🔨', nod: '👍', shake: '🙅', wave: '👋', laugh: '😂', spin_eyes: '🌀' };
     Object.keys(REACTIONS).forEach((n) => btns.push({ label: n.replace('_', ' ').replace(/^./, (c) => c.toUpperCase()), icon: icons[n] || '✨', color: '#2C2F37', body: { type: 'reaction', name: n } }));
+    btns.push({ label: 'Throw', icon: '🍅', color: '#2C2F37', body: { type: 'throw', item: 'random', count: 1 } });
     btns.push({ label: 'Center', icon: '🎯', color: '#5B6170', body: { type: 'center' } });
     btns.push({ label: 'Green', icon: '🟩', color: '#1E7D3A', body: { type: 'background', mode: 'green' } });
     const r = await B.deckAdd(+$('#odPort').value || 8790, $('#odPin').value.trim(), btns);
@@ -1675,8 +1770,9 @@ const live = (() => {
       loading = loading.then(load);                  // one at a time
     });
     es.addEventListener('light', (e) => { lightCfg = JSON.parse(e.data); applyLight(false); });
+    es.addEventListener('throw', (e) => fx.add(JSON.parse(e.data)));
     es.addEventListener('frame', (e) => { pose = JSON.parse(e.data); });
-    return { sendFrame() {}, show() {
+    return { sendFrame() {}, sendThrow() {}, show() {
       if (!model || !pose || shown !== pose.rev || !pose.shot !== !model.is3D) return;
       ids.forEach((id, i) => model.set(id, pose.v[i]));
       Object.assign(view, pose.view);
@@ -1684,7 +1780,7 @@ const live = (() => {
       model.evaluate();
     } };
   }
-  if (!B) return { sendFrame() {}, show() {} };
+  if (!B) return { sendFrame() {}, sendThrow() {}, show() {} };
   let viewers = 0, source = null, rev = 0, ready = false, light = '';
   const urlPath = (p) => p.split('/').map(encodeURIComponent).join('/');
   async function shareModel() {
@@ -1706,7 +1802,7 @@ const live = (() => {
     if (!i.fixed) $('#obsUrl').title = 'The usual port is taken by another program, so this address is only for now.'; });
   B.onViewers(show);
   $('#obsCopy').onclick = () => navigator.clipboard.writeText($('#obsUrl').value).then(() => toast('Copied'), () => $('#obsUrl').select());
-  return { show() {}, sendFrame() {
+  return { show() {}, sendThrow(items) { if (viewers) B.send('throw', items); }, sendFrame() {
     if (!viewers || !model || !modelSource) return;
     if (source !== modelSource) { shareModel().catch((e) => { $('#obsSt').textContent = 'OBS can\'t show this model: ' + e.message; }); return; }
     if (!ready) return;
@@ -1720,7 +1816,7 @@ let uiTick = 0;
 function loop(now) {
   const dt = clamp((now - lastT) / 1000, 0, 0.1); lastT = now; lastDt = dt;
   if (OBS_PAGE) live.show(); else if (!app.manual) { update(dt, now); live.sendFrame(); }
-  if (!app.manual) render(model);
+  if (!app.manual) { render(model); fx.draw(dt); }
   if (model && (uiTick++ % 6 === 0) && document.querySelector('#params').closest('details').open) document.querySelectorAll('#params .param').forEach((r) => r._update && r._update());
   requestAnimationFrame(loop);
 }

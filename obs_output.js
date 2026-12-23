@@ -6,13 +6,14 @@ const MAX_MODEL_BYTES = 1024 * 1024 * 1024;
 const MAX_BACKLOG = 1024 * 1024;       // an OBS that can't keep up skips frames instead of filling memory
 
 const viewers = new Set();
-const latest = {};                     // last 'model' and 'light' message, for viewers that connect later
+const KEPT = ['model', 'light'];       // a viewer that connects later still needs the last of these
+const latest = {};
 let shared = { id: '', files: new Map(), bytes: 0 };
 let onViewers = () => {};
 
 const packet = (kind, data) => `event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`;
 function send(kind, data) {
-  if (kind !== 'frame') latest[kind] = data;
+  if (KEPT.includes(kind)) latest[kind] = data;
   const p = packet(kind, data);
   for (const res of viewers) if (kind !== 'frame' || res.writableLength < MAX_BACKLOG) res.write(p);
 }
