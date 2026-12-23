@@ -1,7 +1,7 @@
 {
   "name": "dummytuber",
   "productName": "DummyTuber",
-  "version": "1.0.16",
+  "version": "1.1.0",
   "description": "VTuber app and rig editor for the CrashDummyVillain Live2D model",
   "author": "DummyTuber",
   "main": "main.js",
