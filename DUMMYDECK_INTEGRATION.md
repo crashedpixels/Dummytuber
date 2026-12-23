@@ -11,7 +11,7 @@ The two talk in both directions on the same PC.
   2. `PUT /api/integrations/dummytuber` with `{enabled: true, settings: {host: "127.0.0.1", port: <Control API port>, token?}}`. This turns on DummyDeck's built-in DummyTuber integration and points it at this Control API.
   3. `PUT /api/profiles` with the full list, replacing any earlier page whose `id` is `dummytuber`.
 - **Buttons are native DummyDeck actions,** e.g. `{"type":"dummytuber","op":"expression","name":"happy","mode":"toggle"}`. DummyDeck polls `/api/state` and lights up the button of the expression that is on.
-- **Fallback:** if the server has no integrations endpoint (an older version), the buttons fall back to plain `webhook` actions on `/api/action`, as before.
+- **Older DummyDeck versions** without integrations aren't supported: DummyTuber asks for an update.
 - **Errors:** HTTP 401 means a wrong or missing PIN; 429 means too many wrong PINs, so wait and retry.
 - **Control API must be running:** the button refuses to add a page while it is off, because the buttons would do nothing.
 - **Page layout:** 4 columns, rows = ceil(buttons / 4), at most 8.
@@ -47,7 +47,7 @@ DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) c
 
 ## Keeping the two in step
 - Names are matched without regard to case on both sides. The bundled model's expressions are `Angry`, `Shocked` and `SmugWink`; DummyDeck's sample page uses them.
-- DummyDeck's action list is `ops` in `desktop/integrations/dummytuber.py`. It leaves out the separate light settings (it has the presets); use a `webhook` action for those. `snapshot` puts the avatar's picture on the pad that runs it.
+- DummyDeck's action list is `ops` in `desktop/integrations/dummytuber.py`. It leaves out the separate light settings (it has the presets). `snapshot` puts the avatar's picture on the pad that runs it.
 - After **Add DummyTuber page to DummyDeck** has worked once, changing the Control API's port or token also updates DummyDeck. If DummyDeck isn't running at that moment, DummyTuber says so; press the button again later.
 
 ## Notes

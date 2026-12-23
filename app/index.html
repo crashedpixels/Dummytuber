@@ -1559,7 +1559,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     const r = await B.deckAdd(+$('#odPort').value || 8790, $('#odPin').value.trim(), btns);
     if (r.ok) { $('#odPin').value = ''; $('#odPin').placeholder = '(saved)'; }
     $('#odSt').textContent = r.ok
-      ? `DummyDeck: added a "DummyTuber" page with ${r.buttons} buttons${r.native ? ' (expressions light up on your phone while on)' : ''}.`
+      ? `DummyDeck: added a "DummyTuber" page with ${r.buttons} buttons (expressions light up on your phone while on).`
       : 'DummyDeck: ' + r.error;
   };
 })();
