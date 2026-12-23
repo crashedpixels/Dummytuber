@@ -216,7 +216,7 @@
 
   <details id="integDetails">
     <summary>Stream integrations</summary>
-    <div id="integNote" class="hint" style="display:none">Twitch, YouTube, Streamlabs, Philips Hue, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
+    <div id="integNote" class="hint" style="display:none">Twitch, Streamlabs, Philips Hue, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
     <div id="integNet">
       <div class="ed-sec">Control API</div><div class="hint">Stream Deck, DummyDeck and scripts send actions here.</div>
       <div class="row ig"><label>Port</label><input id="ctlPort" size="6" value="18765"><label>Token</label><input id="ctlToken" size="10" placeholder="optional"><label><input type="checkbox" id="ctlLan"> Allow other devices</label><button id="ctlGo">Restart</button></div>
@@ -225,13 +225,8 @@
       <div class="row ig"><label>Client ID</label><input id="twId" size="22" placeholder="from dev.twitch.tv"><button id="twSign">Sign in</button><button id="twGo">Connect</button><button id="twOut">Sign out</button></div>
       <div class="hint" id="twSt"></div>
       <div class="hint" id="emSt"></div>
-      <div class="ed-sec">YouTube</div>
-      <div class="row ig" id="ytOwnRow" style="display:none"><label><input type="checkbox" id="ytOwn"> Use my own Google project</label></div>
-      <div class="row ig" id="ytKeys"><label>Client ID</label><input id="ytId" size="16" placeholder="from Google Cloud"><label>Secret</label><input id="ytSecret" type="password" size="10"></div>
-      <div class="row ig"><button id="ytSign">Sign in</button><button id="ytGo">Connect</button><button id="ytOut">Sign out</button></div>
-      <div class="hint" id="ytSt"></div>
-      <div class="ed-sec">Streamlabs</div>
-      <div class="hint">Optional. Also reports YouTube Super Chats and members, for when YouTube's daily limit runs out.</div>
+      <div class="ed-sec">YouTube, through Streamlabs</div>
+      <div class="hint">Super Chats, members and tips. Copy your token in Streamlabs under Settings > API Settings > API Tokens.</div>
       <div class="row ig"><label>Socket API token</label><input id="slToken" type="password" size="12" placeholder="paste token"><button id="slGo">Connect</button><button id="slOut">Forget</button></div>
       <div class="hint" id="slSt"></div>
       <div class="ed-sec">Philips Hue</div>
@@ -251,7 +246,7 @@
     </div>
     <div class="ed-sec">Rules: when this happens, do that</div>
     <div id="rules"></div>
-    <div class="row"><button id="ruleAdd">Add rule</button><button id="ruleEmotes" title="Emotes from chat fall onto the avatar">Add chat emotes</button><button id="ruleReset">Restore examples</button></div>
+    <div class="row"><button id="ruleAdd">Add rule</button><button id="ruleEmotes" title="Emotes from Twitch chat fall onto the avatar">Add chat emotes</button><button id="ruleReset">Restore examples</button></div>
     <div class="ed-sec">Recent events</div>
     <div id="evLog" class="hint" style="max-height:120px;overflow:auto;white-space:pre-wrap"></div>
   </details>
@@ -1536,18 +1531,15 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     'twitch:giftsub': ['Twitch gift subs', ''],
     'twitch:cheer': ['Twitch cheer (bits)', ''],
     'twitch:raid': ['Twitch raid', ''],
-    'youtube:chat': ['YouTube chat command', 'Command, e.g. !wave'],
-    'youtube:emote': ['Emotes in YouTube chat', 'Emote (empty: any)'],
-    'youtube:superchat': ['YouTube Super Chat or Sticker', ''],
+    'youtube:superchat': ['YouTube Super Chat', ''],
     'youtube:member': ['YouTube new member', ''],
     'youtube:giftmember': ['YouTube gifted memberships', ''],
     'youtube:milestone': ['YouTube member milestone', ''],
-    'youtube:gift': ['YouTube gift (Jewels)', ''],
     'streamlabs:tip': ['Streamlabs tip', ''],
     'discord:command': ['Discord command', 'Command, e.g. !bonk'],
   };
-  const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts', 'twitch:emote': 'Min emotes', 'youtube:emote': 'Min emotes',
-    'youtube:superchat': 'Min money', 'streamlabs:tip': 'Min money', 'youtube:giftmember': 'Min gifts', 'youtube:milestone': 'Min months', 'youtube:gift': 'Min Jewels' };
+  const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts', 'twitch:emote': 'Min emotes',
+    'youtube:superchat': 'Min money', 'streamlabs:tip': 'Min money', 'youtube:giftmember': 'Min gifts', 'youtube:milestone': 'Min months' };
   const ACTS = {   // action type -> fields shown in the editor
     reaction: ['Reaction', 'name'], throw: ['Throw at the avatar', 'item', 'count', 'how'], frame: ['Camera', 'name'], expression: ['Expression', 'name', 'seconds'], clear_expressions: ['Clear expressions'],
     motion: ['Test motion', 'name'], param: ['Set parameter', 'id', 'value', 'seconds'], center: ['Center tracking'],
@@ -1652,7 +1644,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
       const hint = (KINDS[r.trig] || ['', ''])[1];
       d.innerHTML = `<div class="row" style="margin:0"><input type="checkbox" data-k="on" ${r.on ? 'checked' : ''}>
         <input data-k="name" size="14" value="${esc(r.name)}">
-        <select data-k="trig">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === r.trig ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+        <select data-k="trig">${KINDS[r.trig] ? '' : '<option selected disabled>No longer available</option>'}${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === r.trig ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
         ${hint ? `<input data-k="match" size="11" placeholder="${hint}" value="${esc(r.match)}">` : ''}
         ${AMOUNT[r.trig] ? `<input data-k="min" size="4" placeholder="${AMOUNT[r.trig]}" value="${esc(r.min)}">` : ''}
         <label>cooldown</label><input data-k="cooldown" size="2" value="${esc(r.cooldown || 0)}">s
@@ -1676,7 +1668,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   }
   $('#ruleAdd').onclick = () => { rules.push({ on: true, name: 'New rule', trig: 'twitch:redemption', match: '', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] }); saveRules(); draw(); };
   $('#ruleEmotes').onclick = () => {
-    for (const src of ['twitch', 'youtube']) if (!rules.some((r) => r.trig === src + ':emote')) rules.push({ on: true, name: `Emotes from ${src === 'twitch' ? 'Twitch' : 'YouTube'}`, trig: src + ':emote', cooldown: 0, actions: [{ type: 'throw', item: '{emotes}', how: 'drop' }] });
+    if (!rules.some((r) => r.trig === 'twitch:emote')) rules.push({ on: true, name: 'Emotes from Twitch', trig: 'twitch:emote', cooldown: 0, actions: [{ type: 'throw', item: '{emotes}', how: 'drop' }] });
     saveRules(); draw();
   };
   $('#ruleReset').onclick = () => { if (!confirm('Replace your rules with the examples?')) return; rules = JSON.parse(JSON.stringify(EXAMPLES)); saveRules(); draw(); };
@@ -1691,12 +1683,10 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     $('#ctlSt').textContent = 'Control API: ' + st.control;
     $('#twSt').textContent = 'Twitch: ' + st.twitch;
     $('#dcSt').textContent = 'Discord: ' + st.discord;
-    $('#ytSt').textContent = 'YouTube: ' + st.youtube;
     $('#emSt').textContent = st.emotes;
     $('#slSt').textContent = 'Streamlabs: ' + st.streamlabs;
     $('#slGo').textContent = /^(connect|disconnected)/.test(st.streamlabs) ? 'Stop' : 'Connect';
     $('#hueSt').textContent = 'Hue: ' + st.hue;
-    $('#ytGo').textContent = /^(connect|error)/.test(st.youtube) ? 'Stop' : 'Connect';
     if (st.hue === 'connected' && hueSeen !== st.hue) B.hueLoad().then((r) => { if (r.ok) { hueHas = r; draw(); } });
     hueSeen = st.hue;
     $('#twGo').textContent = /^(connect|disconnected)/.test(st.twitch) ? 'Stop' : 'Connect';
@@ -1704,13 +1694,9 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   };
   B.onStatus(showStatus);
   B.onTwitchCode((c) => { $('#twSt').textContent = `Twitch: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
-  B.onYoutubeCode((c) => { $('#ytSt').textContent = `YouTube: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
-  const showOwn = () => { $('#ytKeys').style.display = $('#ytOwn').checked ? '' : 'none'; };
-  $('#ytOwn').onchange = showOwn;
   B.get().then((g) => {
-    $('#ytOwnRow').style.display = g.youtubeCanShare ? '' : 'none'; $('#ytOwn').checked = g.youtubeOwn; showOwn();
     if (g.streamlabsHasToken) $('#slToken').placeholder = '(saved)';
-    $('#ytId').value = g.youtubeClientId; $('#ytSecret').placeholder = g.youtubeHasSecret ? '(saved)' : 'secret'; $('#hueIp').value = g.hueAddress;
+    $('#hueIp').value = g.hueAddress;
     $('#ctlPort').value = g.controlPort; $('#ctlToken').value = g.controlToken || ''; $('#ctlLan').checked = g.controlAllowLan;
     $('#twId').value = g.twitchClientId; $('#dcPrefix').value = g.discordPrefix; $('#dcChan').value = g.discordChannel; $('#odPort').value = g.deckPort; if (g.deckHasPin) $('#odPin').placeholder = '(saved)';
     if (g.discordHasWebhook) $('#dcHook').placeholder = '(saved)';
@@ -1727,16 +1713,6 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     const r = await B.twitchConnect(); if (r.ok) B.auto('twitchAuto', true);
   };
   $('#twOut').onclick = () => { B.twitchStop(true); B.auto('twitchAuto', false); };
-  $('#ytSign').onclick = async () => {
-    const own = $('#ytOwn').checked, id = own ? $('#ytId').value.trim() : ''; if (own && !id) { $('#ytSt').textContent = 'YouTube: paste your Client ID and secret first (see README).'; return; }
-    const r = await B.youtubeSignIn(id, own ? $('#ytSecret').value.trim() : '');
-    if (r.ok) { B.auto('youtubeAuto', true); if (own) { $('#ytSecret').value = ''; $('#ytSecret').placeholder = '(saved)'; } }
-  };
-  $('#ytGo').onclick = async () => {
-    if ($('#ytGo').textContent === 'Stop') { await B.youtubeStop(false); B.auto('youtubeAuto', false); return; }
-    const r = await B.youtubeConnect(); if (r.ok) B.auto('youtubeAuto', true);
-  };
-  $('#ytOut').onclick = () => { B.youtubeStop(true); B.auto('youtubeAuto', false); };
   $('#slGo').onclick = async () => {
     if ($('#slGo').textContent === 'Stop') { await B.streamlabsStop(false); B.auto('streamlabsAuto', false); return; }
     const r = await B.streamlabsConnect($('#slToken').value.trim());

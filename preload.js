@@ -19,9 +19,6 @@ contextBridge.exposeInMainWorld('integBridge', {
   twitchConnect: () => ipcRenderer.invoke('integ:twitchConnect'),
   twitchStop: (signOut) => ipcRenderer.invoke('integ:twitchStop', signOut),
   twitchRewards: () => ipcRenderer.invoke('integ:twitchRewards'),
-  youtubeSignIn: (clientId, clientSecret) => ipcRenderer.invoke('integ:youtubeSignIn', clientId, clientSecret),
-  youtubeConnect: () => ipcRenderer.invoke('integ:youtubeConnect'),
-  youtubeStop: (signOut) => ipcRenderer.invoke('integ:youtubeStop', signOut),
   streamlabsConnect: (token) => ipcRenderer.invoke('integ:streamlabsConnect', token),
   streamlabsStop: (forget) => ipcRenderer.invoke('integ:streamlabsStop', forget),
   emoteFind: (text) => ipcRenderer.invoke('integ:emoteFind', text),
@@ -41,6 +38,5 @@ contextBridge.exposeInMainWorld('integBridge', {
   onStatus: (cb) => ipcRenderer.on('integ:status', (_e, s) => cb(s)),
   onEvent: (cb) => ipcRenderer.on('integ:event', (_e, ev) => cb(ev)),
   onTwitchCode: (cb) => ipcRenderer.on('integ:twitchCode', (_e, c) => cb(c)),
-  onYoutubeCode: (cb) => ipcRenderer.on('integ:youtubeCode', (_e, c) => cb(c)),
   onRun: (cb) => ipcRenderer.on('control:run', async (_e, id, action) => { let r; try { r = await cb(action); } catch (e) { r = { ok: false, error: e.message }; } ipcRenderer.send('control:result', id, r); }),
 });

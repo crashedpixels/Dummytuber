@@ -20,10 +20,9 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `sidecar.js` | Starts DummyTuber's Python helpers and reads their JSON-line output |
 | `obs_output.js` | The OBS browser source: passes each finished pose from the window to the page OBS opens (`?obs=1`) |
 | `emotes_main.js` | Twitch, 7TV, BetterTTV and FrankerFaceZ emotes: finds them in chat and fetches their pictures |
-| `hue_main.js`, `youtube_main.js` | Philips Hue lights for rules, and YouTube live chat events |
-| `streamlabs_main.js` | Streamlabs as a second source for YouTube Super Chats and members, plus Streamlabs tips |
-| `google_project.js` | Finds the shared Google project for YouTube's one-press sign-in, if the build has one |
-| `integrations_main.js` | Control API, Twitch and YouTube sign-in, Twitch EventSub, Discord (gateway bot plus webhook), DummyDeck page setup |
+| `hue_main.js` | Philips Hue lights for rules |
+| `streamlabs_main.js` | YouTube Super Chats and members, and tips, through Streamlabs |
+| `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
 | `browser/` | Python server and start scripts for the no-install browser version |
@@ -42,35 +41,19 @@ npm start
 ## Throwing things
 **Test motions > Throw something** throws an emoji that hits the avatar's head; the OBS browser source shows it too. In a rule, choose **Throw at the avatar**. Its first box takes one or more emoji to pick from, `random`, or `{input}` for what the viewer typed with a channel-point reward. The second is how many, up to 30; `{amount}` throws as many as the raiders or bits.
 
-## YouTube
-**Stream integrations > YouTube** lets rules react to Super Chats and Stickers, new members, gifted memberships, member milestones, gifts (Jewels) and chat commands. Press **Sign in** and enter the code on the page that opens. It only asks to view your YouTube account.
-
-If the build has no shared Google project, or you tick **Use my own Google project**, it needs a Client ID and secret from your own free project first. The steps are in DummyDeck's [setup guide](https://github.com/crashedpixels/DummyDeck/blob/main/docs/INTEGRATIONS.md#youtube), and the same ID and secret work in both apps.
-
-- Google limits each project per day, so the pace depends on whose project it is:
-
-  | | Your own project | Shared project |
-  |---|---|---|
-  | Notices you're live within | 1 minute | 3 minutes (**Stop**, then **Connect** looks at once) |
-  | Events arrive | At most about 5 seconds late | Up to a minute late |
-  | Streaming per day | About 8 hours | About 35 hours, for all users together |
-- If DummyDeck uses your project too, untick **Follow Super Chats and members** there.
-- **Min money** in a Super Chat rule is in the viewer's own currency.
-
-## Streamlabs
-A second source for YouTube events, useful when Google's daily limit runs out or to get them faster with the shared project. It needs a Streamlabs account with your YouTube channel connected, and no Google sign-in.
+## YouTube, through Streamlabs
+Rules can react to Super Chats, new members, gifted memberships, member milestones and Streamlabs tips, the moment Streamlabs reports them. It needs a Streamlabs account with your YouTube channel connected.
 1. In the Streamlabs dashboard, open **Settings > API Settings > API Tokens** and copy **Your Socket API Token**. Keep it private.
-2. Paste it under **Stream integrations > Streamlabs** and press **Connect**.
+2. Paste it under **Stream integrations > YouTube, through Streamlabs** and press **Connect**.
 
-- Super Chats, new members, gifted memberships and milestones trigger the same **YouTube** rules. With both connected, whichever reports one first counts, so nothing fires twice.
-- **Streamlabs tip** is a trigger of its own. Test alerts from the Streamlabs dashboard work too.
-- Chat commands and emotes only come from YouTube itself.
+- Test alerts from the Streamlabs dashboard trigger rules too.
+- **Min money** in a rule is in the viewer's own currency.
+- YouTube chat commands and emotes aren't available, because Streamlabs doesn't pass on chat.
 
 ## Chat emotes
-Press **Add chat emotes** under the rules in **Stream integrations**, and the emotes and emoji people post in chat fall onto your avatar, in the window and in OBS. Moving emotes move.
+Press **Add chat emotes** under the rules in **Stream integrations**, and the emotes and emoji people post in Twitch chat fall onto your avatar, in the window and in OBS. Moving emotes move.
 
 - **Twitch chat:** Twitch's own emotes plus the global and channel emotes from 7TV, BetterTTV and FrankerFaceZ. They load when Twitch connects, need no extra sign-in, and new ones are picked up within 10 minutes.
-- **YouTube chat:** emoji, and 7TV and BetterTTV emotes if your YouTube channel is set up there. YouTube's own channel emoji aren't shown.
 - **The rule** can be limited to one emote, or to messages with a minimum number of them. Add a cooldown if a busy chat is too much; at most 30 things are in the air at once.
 - **Throw at the avatar** also takes emote names, such as `catJAM`, and can **throw** (the head reacts) or **drop**. `{emotes}` means the ones in the message.
 
@@ -83,11 +66,6 @@ Press **Add chat emotes** under the rules in **Stream integrations**, and the em
 **View > OBS browser source** shows an address (normally `http://127.0.0.1:18766/?obs=1`). Add it in OBS as a Browser source to get the avatar on a transparent background. DummyTuber must stay open: it does the tracking, and OBS only draws the result. Edits in the rig editor show in OBS once you press **Install in DummyTuber**.
 
 The app always uses port 18766 for its own page, because saved settings and rules belong to that address. If another program has the port, DummyTuber uses a random one for that run, and your saved settings are missing until the port is free again. `DT_APP_PORT` picks another port.
-
-## Shared YouTube sign-in (for whoever makes the releases)
-With a Google project in the build, users just press **Sign in**. Google doesn't allow its ID and secret in public source, so add them on GitHub under **Settings > Secrets and variables > Actions** as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The next release includes them. The client type must be **TVs and Limited Input devices**.
-
-To try it from source, put `{"client_id": "...", "client_secret": "..."}` in `google_project.json` next to `main.js` (git ignores it), or set `DT_GOOGLE_CLIENT_ID` and `DT_GOOGLE_CLIENT_SECRET`.
 
 ## Releases
 GitHub builds the Linux AppImage and the Windows exe and attaches them to a release (`.github/workflows/release.yml`):

@@ -42,18 +42,6 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
 
-      # The shared YouTube sign-in. Without these two repository secrets, the build asks users for their own Google project.
-      - name: Add the shared Google project
-        env:
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-        run: |
-          if [ -n "$GOOGLE_CLIENT_ID" ] && [ -n "$GOOGLE_CLIENT_SECRET" ]; then
-            jq -n '{client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET}' > google_project.json
-          else
-            echo "No shared Google project set: users sign in to YouTube with their own."
-          fi
-
       - name: Build the Linux AppImage
         run: npx electron-builder --linux AppImage --x64 --publish never
 

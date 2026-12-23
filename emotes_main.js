@@ -26,17 +26,17 @@ const fromFFZ = (sets) => sets.flatMap((s) => (s && s.emoticons) || []).filter((
   return [e.name, `${e.animated ? 'ffz-moving' : 'ffz'}/${e.id}-${size}`];
 });
 const SERVICES = {
-  '7TV': async (platform, id) => {
-    const user = await json('7tv.io', `/v3/users/${platform}/${id}`), set = user && user.emote_set, setId = user && (user.emote_set_id || (set && set.id));
+  '7TV': async (id) => {
+    const user = await json('7tv.io', `/v3/users/twitch/${id}`), set = user && user.emote_set, setId = user && (user.emote_set_id || (set && set.id));
     const own = set && set.emotes ? set : setId ? await json('7tv.io', '/v3/emote-sets/' + setId) : null;
     return [...from7tv(await json('7tv.io', '/v3/emote-sets/global')), ...from7tv(own)];
   },
-  BTTV: async (platform, id) => {
-    const user = await json('api.betterttv.net', `/3/cached/users/${platform}/${id}`) || {};
+  BTTV: async (id) => {
+    const user = await json('api.betterttv.net', `/3/cached/users/twitch/${id}`) || {};
     return [...(await json('api.betterttv.net', '/3/cached/emotes/global') || []), ...(user.sharedEmotes || []), ...(user.channelEmotes || [])].map((e) => [e.code, 'bttv/' + e.id]);
   },
-  FFZ: async (platform, id) => {
-    const all = await json('api.frankerfacez.com', '/v1/set/global') || {}, room = platform === 'twitch' ? await json('api.frankerfacez.com', '/v1/room/id/' + id) : null;
+  FFZ: async (id) => {
+    const all = await json('api.frankerfacez.com', '/v1/set/global') || {}, room = await json('api.frankerfacez.com', '/v1/room/id/' + id);
     return [...fromFFZ((all.default_sets || []).map((s) => (all.sets || {})[s])), ...fromFFZ(Object.values((room && room.sets) || {}))];
   },
 };
@@ -50,18 +50,18 @@ function pictureType(b) {              // only real pictures are passed on
 }
 
 function createEmotes({ setStatus }) {
-  const channels = new Map();          // 'twitch' | 'youtube' -> { id, names: Map(name -> key), timer, own }
+  let channel = null;                  // { id, names: Map(name -> key), timer, own }
   // own(): the service's own emotes as [[name, key]], for looking them up by name
-  async function load(platform, id, own) {
-    const old = channels.get(platform); if (old && old.id === id) { old.own = own; return; }
+  async function load(id, own) {
+    const old = channel; if (old && old.id === id) { old.own = own; return; }
     if (old) clearInterval(old.timer);
-    const c = { id, own, parts: {}, names: new Map() }; channels.set(platform, c);
+    const c = { id, own, parts: {}, names: new Map() }; channel = c;
     const refresh = async () => {
       const failed = [];
       await Promise.all(Object.entries({ ...SERVICES, ...(c.own ? { Twitch: () => c.own() } : {}) }).map(async ([name, get]) => {
-        try { c.parts[name] = await get(platform, id); } catch (e) { failed.push(name); }        // keeps what it had
+        try { c.parts[name] = await get(id); } catch (e) { failed.push(name); }        // keeps what it had
       }));
-      if (channels.get(platform) !== c) return;
+      if (channel !== c) return;
       c.names = new Map(['Twitch', 'FFZ', 'BTTV', '7TV'].flatMap((n) => c.parts[n] || []));       // with the same name, 7TV wins
       const counts = ['7TV', 'BTTV', 'FFZ', 'Twitch'].filter((n) => (c.parts[n] || []).length).map((n) => `${n} ${c.parts[n].length}`);
       setStatus((counts.length ? 'Emotes: ' + counts.join(', ') : 'Emotes: none found') + (failed.length ? ` · no answer from ${failed.join(', ')}` : ''));
@@ -69,17 +69,17 @@ function createEmotes({ setStatus }) {
     c.timer = setInterval(refresh, REFRESH_MS);
     await refresh();
   }
-  const named = (platform, word) => { const c = channels.get(platform); return c && c.names.get(word); };
+  const named = (word) => channel && channel.names.get(word);
   const words = (text, look) => String(text || '').split(/\s+/).flatMap((w) => { const key = w && look(w); return key ? [{ name: w, key }] : w.match(EMOJI) || []; });
   return {
     load,
-    stop(platform) { const c = channels.get(platform); if (c) clearInterval(c.timer); channels.delete(platform); if (!channels.size) setStatus(''); },
+    stop() { if (channel) clearInterval(channel.timer); channel = null; setStatus(''); },
     // What was posted in a chat message: { name, key } for an emote, or an emoji. Twitch says itself where its emotes are.
-    inMessage(platform, text, fragments) {
-      if (!fragments) return words(text, (w) => named(platform, w));
-      return fragments.flatMap((f) => (f.type === 'emote' && f.emote ? [{ name: f.text, key: 'twitch/' + f.emote.id }] : words(f.text, (w) => named(platform, w))));
+    inMessage(text, fragments) {
+      if (!fragments) return words(text, named);
+      return fragments.flatMap((f) => (f.type === 'emote' && f.emote ? [{ name: f.text, key: 'twitch/' + f.emote.id }] : words(f.text, named)));
     },
-    find(text) { return words(text, (w) => named('twitch', w) || named('youtube', w)).filter((e) => e.key); },
+    find(text) { return words(text, named).filter((e) => e.key); },
   };
 }
 

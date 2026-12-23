@@ -3,27 +3,22 @@
 //    Touch Portal etc. can call to trigger expressions, motions and more. Actions run in the page (renderer).
 //  - Twitch: Device Code sign-in, then EventSub over WebSocket for channel point redemptions, chat commands,
 //    follows, subs, gift subs, bits and raids.
-//  - YouTube: the same kind of sign-in, then live chat events (youtube_main.js).
 //  - Philips Hue: lights that rules can change (hue_main.js).
 //  - Discord: a bot (Gateway WebSocket) that reads "!commands" in your server, and webhooks to post messages / snapshots.
-// Secrets (Twitch and Google tokens, Hue key, Discord bot token, webhook URL) are stored encrypted with Electron's safeStorage.
+// Secrets (Twitch and Streamlabs tokens, Hue key, Discord bot token, webhook URL) are stored encrypted with Electron's safeStorage.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { safeStorage, shell } = require('electron');
 const { createHue } = require('./hue_main');
 const { createEmotes } = require('./emotes_main');
-const { createYouTube } = require('./youtube_main');
-const { createStreamlabs, firstOnly } = require('./streamlabs_main');
-const { sharedProject } = require('./google_project');
+const { createStreamlabs } = require('./streamlabs_main');
 const WS = globalThis.WebSocket || require('ws');
 
 const URLS = {            // overridable for testing
   twitchId: process.env.DT_TWITCH_ID_URL || 'https://id.twitch.tv',
   twitchApi: process.env.DT_TWITCH_API_URL || 'https://api.twitch.tv',
   twitchEventSub: process.env.DT_TWITCH_EVENTSUB_URL || 'wss://eventsub.wss.twitch.tv/ws',
-  google: process.env.DT_GOOGLE_URL || 'https://oauth2.googleapis.com',
-  youtube: process.env.DT_YOUTUBE_API_URL || 'https://youtube.googleapis.com',
   streamlabs: process.env.DT_STREAMLABS_URL || 'wss://sockets.streamlabs.com',
   discordApi: process.env.DT_DISCORD_API_URL || 'https://discord.com/api/v10',
   discordGateway: process.env.DT_DISCORD_GATEWAY_URL || 'wss://gateway.discord.gg/?v=10&encoding=json',
@@ -34,14 +29,14 @@ let send = () => {};              // (channel, ...args) -> renderer
 let runInPage = async () => ({ ok: false, error: 'not ready' });
 let store = {};                   // persisted settings (secrets encrypted)
 let STORE_PATH = null;
-const status = { control: 'off', twitch: 'off', youtube: 'off', streamlabs: 'off', discord: 'off', hue: 'off', emotes: '' };
+const status = { control: 'off', twitch: 'off', streamlabs: 'off', discord: 'off', hue: 'off', emotes: '' };
 const setStatus = (k, v) => { status[k] = v; send('integ:status', { ...status }); };
 const event = (ev) => send('integ:event', ev);
 const emotes = createEmotes({ setStatus: (v) => setStatus('emotes', v) });
 // A chat message is a possible command, and separately the emotes in it
 function chatEvent(ev, text, fragments) {
   event(ev);
-  const found = emotes.inMessage(ev.src, text, fragments);
+  const found = emotes.inMessage(text, fragments);
   if (found.length) event({ src: ev.src, kind: 'emote', user: ev.user, match: found.map((e) => e.name || e).join(' '), amount: found.length, input: '', emotes: found.slice(0, 30) });
 }
 
@@ -156,7 +151,7 @@ async function twitchConnect() {
   try { v = await jsonFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); }
   catch (e) { if (e.status === 401) { try { await twRefresh(); v = await jsonFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); } catch (e2) { setStatus('twitch', e2.message); return { ok: false, error: e2.message }; } } else { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; } }
   tw.user = { id: v.user_id, login: v.login };
-  emotes.load('twitch', v.user_id, async () => {
+  emotes.load(v.user_id, async () => {
     const lists = await Promise.all(['/chat/emotes/global', '/chat/emotes?broadcaster_id=' + v.user_id].map((p) => helix('GET', p)));
     return lists.flatMap((l) => l.data || []).map((e) => [e.name, 'twitch/' + e.id]);
   });
@@ -224,64 +219,10 @@ async function twitchRewards() {
   try { const r = await helix('GET', '/channel_points/custom_rewards?broadcaster_id=' + tw.user.id); return { ok: true, rewards: (r.data || []).map((x) => x.title) }; }
   catch (e) { return { ok: false, error: e.message }; }
 }
-function twitchStop(signOut) { tw.stop = true; emotes.stop('twitch'); if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } } tw.ws = null; if (signOut) { setSecret('twitchAccess', ''); setSecret('twitchRefresh', ''); } setStatus('twitch', 'off'); }
-
-// ------------------------------------------------------------ YouTube
-// Signs in with the project everyone shares when this build has one, or with the user's own (the same one as in DummyDeck will do).
-const shared = sharedProject();
-const youtubeProject = () => (store.youtubeShared ? shared : { id: store.youtubeClientId, secret: secret('youtubeSecret') });
-let youtubeRenewing = null;
-async function youtubeSignIn(clientId, clientSecret) {
-  const useShared = !clientId;
-  if (useShared && !shared) throw new Error('paste your Client ID and secret first');
-  if (!useShared) {
-    if (!clientSecret && !(clientId === store.youtubeClientId && secret('youtubeSecret'))) throw new Error('paste the Client secret too');
-    store.youtubeClientId = clientId; if (clientSecret) setSecret('youtubeSecret', clientSecret); saveStore();
-  }
-  const project = useShared ? shared : { id: clientId, secret: secret('youtubeSecret') };
-  const t = await deviceSignIn({ key: 'youtube', channel: 'integ:youtubeCode', deviceUrl: URLS.google + '/device/code', tokenUrl: URLS.google + '/token',
-    ask: { client_id: project.id, scope: 'https://www.googleapis.com/auth/youtube.readonly' }, poll: { client_id: project.id, client_secret: project.secret } });
-  store.youtubeShared = useShared;       // the sign-in only works with the project it was made with
-  setSecret('youtubeAccess', t.access_token); setSecret('youtubeRefresh', t.refresh_token || '');
-  return youtube.start();
-}
-function youtubeRenew() {
-  youtubeRenewing = youtubeRenewing || (async () => {
-    try {
-      if (!secret('youtubeRefresh')) throw Object.assign(new Error('no sign-in'), { status: 400 });
-      const project = youtubeProject(); if (!project) throw Object.assign(new Error('no project'), { status: 400 });
-      const t = await postForm(URLS.google + '/token', { client_id: project.id, client_secret: project.secret, grant_type: 'refresh_token', refresh_token: secret('youtubeRefresh') });
-      setSecret('youtubeAccess', t.access_token);
-    } catch (e) {
-      if (!e.status || e.status >= 500) throw e;       // Google is away, the sign-in is still good
-      setSecret('youtubeAccess', ''); setSecret('youtubeRefresh', '');
-      throw Object.assign(new Error('signed out. Press Sign in again.' + (store.youtubeShared ? '' : ' If this happens every week, set your Google project to "In production".')), { signedOut: true });
-    } finally { youtubeRenewing = null; }
-  })();
-  return youtubeRenewing;
-}
-async function youtubeApi(route, query, { stream } = {}) {
-  for (let again = false; ; again = true) {
-    const r = await fetch(`${URLS.youtube}${route}?${form(query)}`, { headers: { Authorization: 'Bearer ' + secret('youtubeAccess') }, signal: AbortSignal.timeout(stream ? 60000 : 15000) });
-    if (r.ok) return stream ? r : r.json();
-    if (r.status === 401 && !again) { await youtubeRenew(); continue; }
-    let error = {}; try { const j = await r.json(); error = (Array.isArray(j) ? j[0] : j).error || {}; } catch (e) { /* not JSON */ }
-    const reason = ((error.errors || [])[0] || {}).reason || '';
-    throw Object.assign(new Error(String(error.message || 'HTTP ' + r.status).replace(/<[^>]*>/g, '')), { status: r.status, reason, quota: /quota|dailyLimit/i.test(reason) });
-  }
-}
-const oneEvent = firstOnly(event);
-const youtube = createYouTube({ api: youtubeApi, shared: () => !!store.youtubeShared, setStatus: (v) => setStatus('youtube', v), onChannel: (id) => emotes.load('youtube', id),
-  event: (ev) => (ev.kind === 'chat' ? chatEvent(ev, ev.text) : oneEvent('youtube', ev)) });
-function youtubeStop(signOut) {
-  signIns.youtube = (signIns.youtube || 0) + 1; youtube.stop(); emotes.stop('youtube');
-  if (!signOut) return;
-  const token = secret('youtubeRefresh'); if (token) postForm(URLS.google + '/revoke', { token }).catch(() => {});
-  setSecret('youtubeAccess', ''); setSecret('youtubeRefresh', '');
-}
+function twitchStop(signOut) { tw.stop = true; emotes.stop(); if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } } tw.ws = null; if (signOut) { setSecret('twitchAccess', ''); setSecret('twitchRefresh', ''); } setStatus('twitch', 'off'); }
 
 // ------------------------------------------------------------ Streamlabs
-const streamlabs = createStreamlabs({ url: URLS.streamlabs, token: () => secret('streamlabsToken'), setStatus: (v) => setStatus('streamlabs', v), event: (ev) => oneEvent('streamlabs', ev) });
+const streamlabs = createStreamlabs({ url: URLS.streamlabs, token: () => secret('streamlabsToken'), setStatus: (v) => setStatus('streamlabs', v), event });
 
 // ------------------------------------------------------------ Philips Hue
 const hue = createHue({ setStatus: (v) => setStatus('hue', v), store: {
@@ -421,12 +362,14 @@ async function deckAddPage(deckPort, pin, buttons, control) {
 function init({ ipcMain, userData, sendToPage, runAction }) {
   send = sendToPage; runInPage = runAction;
   loadStore(userData);
+  // YouTube events now come from Streamlabs; forget the Google sign-in earlier versions kept. It isn't revoked, as DummyDeck may use the same one.
+  const old = Object.keys(store).filter((k) => k.startsWith('youtube')); if (old.length) { old.forEach((k) => delete store[k]); saveStore(); }
   // OpenDeck was renamed DummyDeck and moved from port 8765 to 8790.
   if (store.openDeckPort !== undefined) { if (!store.deckPort && store.openDeckPort !== 8765) store.deckPort = store.openDeckPort; delete store.openDeckPort; saveStore(); }
   ipcMain.handle('integ:get', () => ({ status, controlPort: store.controlPort || 18765, controlAllowLan: !!store.controlAllowLan, controlToken: secret('controlToken'),
     twitchClientId: store.twitchClientId || '', twitchSignedIn: !!secret('twitchAccess'), discordPrefix: store.discordPrefix || '!', discordChannel: store.discordChannel || '',
     discordHasToken: !!secret('discordToken'), discordHasWebhook: !!secret('discordWebhook'), deckPort: store.deckPort || DECK_DEFAULT_PORT,
-    deckHasPin: !!secret('deckPin'), youtubeClientId: store.youtubeClientId || '', youtubeHasSecret: !!secret('youtubeSecret'), youtubeCanShare: !!shared, youtubeOwn: !shared || (!!store.youtubeClientId && !store.youtubeShared),
+    deckHasPin: !!secret('deckPin'),
     streamlabsHasToken: !!secret('streamlabsToken'),
     hueAddress: store.hueAddress || '', huePaired: !!secret('hueKey') }));
   ipcMain.handle('integ:control', async (_e, on, port, token, lan) => {
@@ -441,9 +384,6 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   ipcMain.handle('integ:twitchConnect', () => twitchConnect());
   ipcMain.handle('integ:twitchStop', (_e, signOut) => twitchStop(signOut));
   ipcMain.handle('integ:twitchRewards', () => twitchRewards());
-  ipcMain.handle('integ:youtubeSignIn', (_e, id, sec) => youtubeSignIn(id, sec).catch((e) => { if (!e.cancelled) setStatus('youtube', 'error: ' + e.message); return { ok: false, error: e.message }; }));
-  ipcMain.handle('integ:youtubeConnect', () => { if (secret('youtubeRefresh')) return youtube.start(); setStatus('youtube', 'not signed in'); return { ok: false, error: 'not signed in' }; });
-  ipcMain.handle('integ:youtubeStop', (_e, signOut) => youtubeStop(signOut));
   ipcMain.handle('integ:streamlabsConnect', (_e, token) => { if (token) setSecret('streamlabsToken', token); return streamlabs.start(); });
   ipcMain.handle('integ:streamlabsStop', (_e, forget) => { streamlabs.stop(); if (forget) setSecret('streamlabsToken', ''); });
   ipcMain.handle('integ:emoteFind', (_e, text) => emotes.find(text));
@@ -472,7 +412,6 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   // start what was on last time
   startControl(store.controlPort || 18765, secret('controlToken'), !!store.controlAllowLan);
   if (store.twitchAuto && secret('twitchAccess')) twitchConnect();
-  if (store.youtubeAuto && secret('youtubeRefresh')) youtube.start();
   if (store.streamlabsAuto) streamlabs.start();
   hue.connect();
   if (store.discordAuto && secret('discordToken')) discordConnect();

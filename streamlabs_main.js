@@ -1,5 +1,4 @@
-// Streamlabs: a second source for YouTube Super Chats and members, plus Streamlabs' own tips. It uses none of Google's
-// daily limit. It speaks Socket.IO 2 over a plain WebSocket, which needs only a few of its messages:
+// Streamlabs: YouTube Super Chats and members, plus Streamlabs' own tips. It speaks Socket.IO 2 over a plain WebSocket, which needs only a few of its messages:
 //   0{...} hello, 40 ready, 44 refused, 42["event",{...}] an event, 2 / 3 "still there?" and its answer
 const WS = globalThis.WebSocket || require('ws');
 const RETRY_MS = +process.env.DT_STREAMLABS_RETRY_MS || 5000;
@@ -20,22 +19,6 @@ function toEvent(type, account, m) {
   if (type === 'subscription') { const months = Number(m.months) || 0; return { src: 'youtube', kind: months > 1 ? 'milestone' : 'member', user, amount: months > 1 ? months : '', input }; }
   if (type === 'membershipGift') return { src: 'youtube', kind: 'giftmember', user, amount: Number(m.giftMembershipsCount || m.amount) || 1, input: '' };
   return null;
-}
-
-// YouTube and Streamlabs both report the same Super Chat. Whichever is first counts; the other's copy is dropped. They
-// don't always agree on names, so copies are matched by kind and number: one here cancels one there.
-function firstOnly(event, windowMs = 180000) {
-  const GROUP = { superchat: 'superchat', member: 'member', milestone: 'member', giftmember: 'giftmember' };
-  let waiting = [];                 // passed on, with no copy from the other source yet
-  return (source, ev) => {
-    const group = ev.src === 'youtube' && GROUP[ev.kind], now = Date.now();
-    if (!group) return event(ev);
-    waiting = waiting.filter((w) => now - w.at < windowMs);
-    const copy = waiting.findIndex((w) => w.group === group && w.source !== source);
-    if (copy >= 0) { waiting.splice(copy, 1); return; }
-    waiting.push({ group, source, at: now });
-    event(ev);
-  };
 }
 
 function createStreamlabs({ url, token, event, setStatus }) {
@@ -90,4 +73,4 @@ function createStreamlabs({ url, token, event, setStatus }) {
     stop() { drop(); setStatus('off'); },
   };
 }
-module.exports = { createStreamlabs, firstOnly, toEvent, money };
+module.exports = { createStreamlabs, toEvent, money };
