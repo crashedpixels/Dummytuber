@@ -687,7 +687,9 @@ function render(model) {
     if (g.masks.length) gl.disable(gl.STENCIL_TEST);
   }
 }
+let bare = false;                 // no background, for a picture of just the avatar
 function background() {
+  if (bare) return [0, 0, 0, 0];
   if (OBS_PAGE) return [0, 0, 0, 0];
   if (document.body.classList.contains('editing')) return [0, 0, 0, 0];
   const mode = $('#bgMode').value;
@@ -1327,7 +1329,11 @@ async function runAction(a) {
       lightCfg.preset = 'Custom'; showLight(); applyLight(); return { ok: true, message: 'Lighting changed' };
     }
     case 'toggle_ui': document.body.classList.toggle('hide-ui'); return { ok: true, message: 'Panel toggled' };
-    case 'snapshot': return { ok: true, png: snapshotPng() };
+    case 'snapshot': {
+      if (!a.size) return { ok: true, png: snapshotPng() };
+      const png = avatarPicture(Math.min(1024, Math.max(32, Math.round(+a.size) || 320)));
+      return png ? { ok: true, png } : { ok: false, error: 'No avatar is showing' };
+    }
     case 'discord_post': {
       if (!window.integBridge) return { ok: false, error: 'Discord needs the desktop app' };
       return window.integBridge.discordPost(String(a.text || ''), a.snapshot ? snapshotPng() : null);
@@ -1336,6 +1342,29 @@ async function runAction(a) {
     case 'rule': return window.DT_runRule ? window.DT_runRule(a.id ?? a.name) : { ok: false, error: 'No rules' };
     default: return { ok: false, error: 'Unknown action type: ' + (a.type || '(none)') };
   }
+}
+// A square picture of just the avatar, for a pad: transparent, and cropped to its upper part when it is taller than wide.
+function avatarPicture(size) {
+  if (!model) return null;
+  const src = model.is3D ? model.canvas : canvas, c = document.createElement('canvas');
+  const k = Math.min(1, 256 / Math.max(src.width, src.height, 1));     // a small copy is enough to find the avatar
+  c.width = Math.max(1, Math.round(src.width * k)); c.height = Math.max(1, Math.round(src.height * k));
+  const small = c.getContext('2d', { willReadFrequently: true });
+  const out = document.createElement('canvas'); out.width = out.height = size;
+  bare = true;
+  try {
+    render(model); small.drawImage(src, 0, 0, c.width, c.height);
+    const px = small.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, x1 = -1, y0 = c.height, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (px[(y * c.width + x) * 4 + 3] > 20) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    if (x1 < 0) return null;
+    const w = (x1 - x0 + 1) / k, h = (y1 - y0 + 1) / k, side = w * 1.06;
+    const top = h > side ? y0 / k - w * 0.03 : (y0 / k + h / 2) - side / 2;
+    out.getContext('2d').drawImage(src, x0 / k + w / 2 - side / 2, top, side, side, 0, 0, size, size);
+  } finally { bare = false; render(model); }
+  return out.toDataURL('image/png').split(',')[1];
 }
 function snapshotPng() { render(model); return model && model.is3D ? model.snapshot() : canvas.toDataURL('image/png').split(',')[1]; }
 window.DT_runAction = runAction;

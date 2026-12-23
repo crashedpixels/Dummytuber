@@ -39,7 +39,7 @@ DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) c
   - `{type:"toggle_ui"}`
   - `{type:"rule", name}`, which runs a DummyTuber rule by its name
   - `{type:"discord_post", text, snapshot?}`
-  - `{type:"snapshot"}`, which returns `{png: base64}`
+  - `{type:"snapshot", size?}`, which returns `{png: base64}`. With `size` it is a square of that many pixels with just the avatar, on a transparent background
 - **Reply format:** `{ok:true, message}` or `{ok:false, error}`; HTTP 401 means a bad token.
 - **Access rules:**
   - Default port 18765, bound to 127.0.0.1 unless "Allow other devices" is ticked.
@@ -47,9 +47,8 @@ DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) c
 
 ## Keeping the two in step
 - Names are matched without regard to case on both sides. The bundled model's expressions are `Angry`, `Shocked` and `SmugWink`; DummyDeck's sample page uses them.
-- DummyDeck's action list is `ops` in `desktop/integrations/dummytuber.py`. It leaves out `snapshot` and the separate light settings (it has the presets); use a `webhook` action for those.
+- DummyDeck's action list is `ops` in `desktop/integrations/dummytuber.py`. It leaves out the separate light settings (it has the presets); use a `webhook` action for those. `snapshot` puts the avatar's picture on the pad that runs it.
 - After **Add DummyTuber page to DummyDeck** has worked once, changing the Control API's port or token also updates DummyDeck. If DummyDeck isn't running at that moment, DummyTuber says so; press the button again later.
 
 ## Notes
 - **Port clash solved:** DummyDeck now defaults to 8790, so it no longer collides with the DummyTuber browser version's 8765.
-- **Not done yet (ideas):** use the `snapshot` action as a button thumbnail on the phone.
