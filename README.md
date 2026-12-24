@@ -74,7 +74,7 @@ With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Strea
 - **Light bar:** on the PlayStation controllers it has the color you set in DummyPSC, or the game's if you set none, and flashes when yours does. This needs a DummyPSC newer than 0.7.0. It's shown at full brightness, however dim yours is.
 - **Size** makes the controller and hands bigger or smaller.
 
-It works with any model. CrashDummyVillain's own forearms bend at the elbow to reach the controller, and the hands sway along with the body (switch **Physics** off to stop that). A 2D model of yours gets the same if its forearms and hands are art meshes called `forearm_L`, `forearm_R`, `hand_L` and `hand_R`, and its arms hang down when it's at rest. Upper arms called `arm_L` and `arm_R` are drawn over the elbow end of the forearms. Other models get a separate pair of arms in front.
+It works with any model. CrashDummyVillain's own forearms bend at the elbow to reach the controller, and the hands sway along with the body (switch **Physics** off to stop that). A 2D model of yours gets the same if its forearms and hands are art meshes called `forearm_L`, `forearm_R`, `hand_L` and `hand_R`, and its arms hang down when it's at rest. Other models get a separate pair of arms in front.
 
 ### Let viewers change the look
 A rule with **Change the look** changes something for a number of seconds, then puts your own setting back. Leave the seconds empty to keep it until **Look: back to normal** or a restart.

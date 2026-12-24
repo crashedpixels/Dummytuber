@@ -709,8 +709,17 @@ function render(model) {
     if (blend === 1) gl.blendFunc(gl.ONE, gl.ONE);
     else if (blend === 2) gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
     else gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const cut = !g.masks.length && heldPad.cut(a);
+    if (cut) {                   // even-odd, as the outline has dents
+      if (!gpu.cut) gpu.cut = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.cut); gl.bufferData(gl.ARRAY_BUFFER, cut, gl.DYNAMIC_DRAW);
+      gl.vertexAttribPointer(loc.aPos, 2, gl.FLOAT, false, 0, 0); gl.disableVertexAttribArray(loc.aUv);
+      gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT); gl.colorMask(false, false, false, false);
+      gl.stencilFunc(gl.ALWAYS, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT); gl.uniform1f(loc.uAlphaTest, 0); gl.drawArrays(gl.TRIANGLE_FAN, 0, cut.length / 2);
+      gl.colorMask(true, true, true, true); gl.enableVertexAttribArray(loc.aUv); gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    }
     drawMesh(model, a, op, 0.0);
-    if (g.masks.length) gl.disable(gl.STENCIL_TEST);
+    if (g.masks.length || cut) gl.disable(gl.STENCIL_TEST);
   }
 }
 let bare = false;                 // no background, for a picture of just the avatar
@@ -1478,13 +1487,13 @@ const heldPad = (() => {
   const ease01 = (v) => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
   const ease = (from, to, dt, rate = 18) => from + (to - from) * (1 - Math.exp(-rate * dt));
 
-  // The model's own forearms: { meshes: [left, right], hands: Set of meshes to hide, front: what covers the rest, back to front },
-  // or false when it has none. The upper arms stay in front, so their elbow joint covers the end of the turned forearm.
+  // The model's own forearms: { meshes: [left, right], hands: Set of meshes to hide, upper: the arms above them },
+  // or false when it has none
   function ownArms() {
     if (!model || model.is3D) return false;
     if (arms && arms.model === model) return arms.found;
     const ids = model.m['artMeshes.ids'] || [], at = (n) => ids.indexOf(n), L = at('forearm_L'), R = at('forearm_R');
-    arms = { model, found: L >= 0 && R >= 0 && { meshes: [L, R], bones: new Map(), hands: new Set([at('hand_L'), at('hand_R')].filter((i) => i >= 0)), front: [L, R, at('arm_L'), at('arm_R')].filter((i) => i >= 0) } };
+    arms = { model, found: L >= 0 && R >= 0 && { meshes: [L, R], bones: new Map(), hands: new Set([at('hand_L'), at('hand_R')].filter((i) => i >= 0)), upper: [at('arm_L'), at('arm_R')] } };
     return arms.found;
   }
   // How the model holds a forearm right now. Its picture never changes shape, so that says where the elbow is, however the arm swings.
@@ -1496,31 +1505,50 @@ const heldPad = (() => {
     const D = uu * vv - uw * uw || 1e-12, a = (xu * vv - xv * uw) / D, b = (xv * uu - xu * uw) / D, c = (yu * vv - yv * uw) / D, d = (yv * uu - yu * uw) / D;
     return ([u, v]) => [a * (u - mu) + b * (v - mv) + mx, c * (u - mu) + d * (v - mv) + my];
   }
-  function bone(mesh) {          // { rest: its points hanging down, elbow and wrist in them, now: from there to where it is }
+  function restOf(mesh) {        // { rest: its points hanging down, box: around them, uv: from there to its picture }
     const { bones } = ownArms();
     if (!bones.has(mesh)) {
       const m = model.m, from = m['artMeshes.uvSourcesBeginIndices'][mesh], uv = m['uvs.xys'].slice(from, from + model.meshPts[mesh].length), to = fit(uv, model.meshPts[mesh]);
       const o = to([0, 0]), axis = (q) => { const t = to(q), d = [t[0] - o[0], t[1] - o[1]], l = Math.hypot(...d); return Math.abs(d[0]) > Math.abs(d[1]) ? [Math.sign(d[0]) * l, 0] : [0, Math.sign(d[1]) * l]; };      // however the arm swings at this moment
-      const U = axis([1, 0]), V = axis([0, 1]), rest = new Float32Array(uv.length); let top = 1e9, low = -1e9;
-      for (let k = 0; k < uv.length; k += 2) { rest[k] = U[0] * uv[k] + V[0] * uv[k + 1]; rest[k + 1] = U[1] * uv[k] + V[1] * uv[k + 1]; top = Math.min(top, rest[k + 1]); low = Math.max(low, rest[k + 1]); }
-      const long = low - top, middle = (a, b) => { let x0 = 1e9, x1 = -1e9; for (let k = 0; k < rest.length; k += 2) if (rest[k + 1] >= a && rest[k + 1] <= b) { x0 = Math.min(x0, rest[k]); x1 = Math.max(x1, rest[k]); } return (x0 + x1) / 2; };
-      bones.set(mesh, { rest, elbow: [middle(top, top + long * 0.2), top + long * 0.135], wrist: [middle(low - long * 0.08, low), low] });
+      const U = axis([1, 0]), V = axis([0, 1]), rest = new Float32Array(uv.length), box = [1e9, 1e9, -1e9, -1e9], D = U[0] * V[1] - V[0] * U[1];
+      for (let k = 0; k < uv.length; k += 2) { rest[k] = U[0] * uv[k] + V[0] * uv[k + 1]; rest[k + 1] = U[1] * uv[k] + V[1] * uv[k + 1]; box[0] = Math.min(box[0], rest[k]); box[1] = Math.min(box[1], rest[k + 1]); box[2] = Math.max(box[2], rest[k]); box[3] = Math.max(box[3], rest[k + 1]); }
+      bones.set(mesh, { rest, box, uv: ([x, y]) => [(x * V[1] - y * V[0]) / D, (y * U[0] - x * U[1]) / D] });
     }
-    const b = bones.get(mesh);
+    return bones.get(mesh);
+  }
+  function bone(mesh) {          // and elbow and wrist in them, and now: from there to where it is
+    const b = restOf(mesh);
+    if (!b.elbow) {
+      const { rest, box: [, top, , low] } = b;
+      const long = low - top, middle = (a, b) => { let x0 = 1e9, x1 = -1e9; for (let k = 0; k < rest.length; k += 2) if (rest[k + 1] >= a && rest[k + 1] <= b) { x0 = Math.min(x0, rest[k]); x1 = Math.max(x1, rest[k]); } return (x0 + x1) / 2; };
+      Object.assign(b, { elbow: [middle(top, top + long * 0.2), top + long * 0.135], wrist: [middle(low - long * 0.08, low), low] });
+    }
     return { ...b, now: fit(b.rest, model.meshPts[mesh]) };
+  }
+  // CrashDummyVillain's elbow is painted on the upper arm as well as on the forearm. While the forearm is bent only its own shows. This goes
+  // around the upper arm's, in pixels of that 600 x 1341 picture (the left arm's), along the lower edge of the sleeve.
+  const JOINT = [[-20, 1400], [-20, 1168], [240, 1168], [271, 1160], [277, 1088], [300, 1080], [330, 1071], [380, 1065], [412, 1067], [440, 1083], [470, 1116], [500, 1130], [528, 1126], [552, 1100], [566, 1076], [620, 1076], [620, 1400]];
+  const hasJoint = (mesh) => { if (mesh < 0) return false; const [x0, y0, x1, y1] = restOf(mesh).box; return Math.abs((y1 - y0) / (x1 - x0) / (1341 / 600) - 1) < 0.04; };
+  function cut(mesh) {           // the outline of what to leave out of a mesh now, or null
+    if (!on || bare || !wrists || wrists.model !== model || !ownArms() || !ownArms().upper.includes(mesh) || !hasJoint(mesh)) return null;
+    const { rest, box: [x0, y0, x1, y1] } = restOf(mesh), now = fit(rest, model.meshPts[mesh]), right = mesh === ownArms().upper[1];
+    return new Float32Array(JOINT.flatMap(([x, y]) => now([x0 + (right ? 600 - x : x) / 600 * (x1 - x0), y0 + y / 1341 * (y1 - y0)])));
   }
   const scaleOf = () => Math.min(canvas.clientWidth, canvas.clientHeight) * view.zoom;
   const toPixels = ([x, y]) => [canvas.clientWidth / 2 + (x - view.cx) * scaleOf(), canvas.clientHeight / 2 + (y - view.cy) * scaleOf()];
   const fromPixels = ([x, y]) => [(x - canvas.clientWidth / 2) / scaleOf() + view.cx, (y - canvas.clientHeight / 2) / scaleOf() + view.cy];
+  const SEAT = [0.06, 0.03];     // how far the bent forearm moves in and up, so its elbow sits under the upper arm
   function bend(mesh) {          // the forearm's points, turned at the elbow so that it ends at the controller
     if (!on || bare || !wrists || wrists.model !== model || !ownArms() || !ownArms().meshes.includes(mesh)) return null;
-    const { rest, elbow, wrist, now } = bone(mesh), e = now(elbow), left = toPixels(e)[0] < wrists.middle, to = fromPixels(left ? wrists.left : wrists.right);
+    const { rest, elbow, wrist, now } = bone(mesh), left = toPixels(now(elbow))[0] < wrists.middle, tall = wrist[1] - elbow[1];
+    const e = now([elbow[0] + (left ? 1 : -1) * tall * SEAT[0], elbow[1] - tall * SEAT[1]]), to = fromPixels(left ? wrists.left : wrists.right);
     const rx = wrist[0] - elbow[0], ry = wrist[1] - elbow[1], long = Math.hypot(rx, ry), want = Math.hypot(to[0] - e[0], to[1] - e[1]), end = now(wrist), size = Math.hypot(end[0] - e[0], end[1] - e[1]) / long;
     const ux = rx / long, uy = ry / long, tx = (to[0] - e[0]) / want, ty = (to[1] - e[1]) / want, short = want / long, thin = 0.92 * size, way = left ? 1 : -1, hx = Math.cos(wrists.tilt) * way, hy = Math.sin(wrists.tilt) * way;
     const out = new Float32Array(rest.length);
     for (let k = 0; k < rest.length; k += 2) {
       const dx = rest[k] - elbow[0], dy = rest[k + 1] - elbow[1], a = dx * ux + dy * uy, far = a / long;
-      const joint = 0.6 + 0.4 * ease01(far / 0.2), b = (dy * ux - dx * uy) * thin * joint, along = a > 0 ? a * short : a * size * 0.6;      // its half of the elbow shrinks to fit behind the upper arm's
+      const b = (dy * ux - dx * uy) * thin, joint = size * 0.85, knee = 0.19;      // the elbow keeps its shape, and what's in front of it makes up the length
+      const along = far < knee ? a * joint : knee * long * joint + (far - knee) / (1 - knee) * (want - knee * long * joint);
       // the cuff points straight into the hand, and the arm curves from one to the other
       const c = (wrist[1] - rest[k + 1]) * short, d = (wrist[0] - rest[k]) * thin, w = ease01((far - 0.15) / 0.8);
       out[k] = (e[0] + tx * along - ty * b) * (1 - w) + (to[0] - hx * c - hy * d) * w; out[k + 1] = (e[1] + ty * along + tx * b) * (1 - w) + (to[1] - hy * c + hx * d) * w;
@@ -1611,11 +1639,11 @@ const heldPad = (() => {
     picture(p, kind, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) }, p.k * dpr, art, padName, pad);
     g.restore();
   }
-  return { step, draw, bend, isOn: () => on, state: () => ({ on, input, look, sways }), sway(v) { sways = !!v; }, dress(l) { chosen = { ...chosen, ...l }; look = { ...chosen, ...over }; },
+  return { step, draw, bend, cut, isOn: () => on, state: () => ({ on, input, look, sways }), sway(v) { sways = !!v; }, dress(l) { chosen = { ...chosen, ...l }; look = { ...chosen, ...over }; },
     wear(l) { over = l; look = { ...chosen, ...over }; },                // for a while, on top of what was chosen
     show(v) { on = !!v; if (!on) wrists = null; }, move(s) { input = s ? { ...REST, ...s } : REST; },
     hides: (mesh) => !!wrists && !bare && wrists.model === model && ownArms().hands.has(mesh),
-    inFront: (mesh) => !!wrists && !bare && wrists.model === model ? ownArms().front.indexOf(mesh) + 1 : 0 };
+    inFront: (mesh) => !!wrists && !bare && wrists.model === model && ownArms().meshes.includes(mesh) };
 })();
 // ------------------------------------------------------------------ throwing things at the avatar. The window decides what flies
 // and passes it on, so the OBS page shows the same throw.
