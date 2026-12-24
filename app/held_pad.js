@@ -18,7 +18,7 @@ const PARTS = {
     thumb1: ['thumb1', 395, 215, [420, 281], [485, 250]], thumb2: ['thumb2', 484, 205, [510, 243], [604, 245]],
   },
   human: {
-    hand: ['hand', 246, 350], closed: ['hand_closed', 240, 325], arm: ['arm', 0, 322, [268, 420], [30, 462]], finger: ['finger', 345, 355],
+    hand: ['hand', 246, 350], closed: ['hand_closed', 240, 325], arm: ['arm', 0, 322, [268, 420], [30, 462]], finger: ['finger', 312, 336],
     onstick: ['thumb_stick', 250, 195], top: ['thumb_top', 250, 195], inner: ['thumb_inner', 250, 195], bottom: ['thumb_bottom', 250, 195],
   },
 };
@@ -36,7 +36,7 @@ const PAST = { top: [26, -1], inner: [14, -3], bottom: [30, 5], outer: [30, 4] }
 const COLORS = { triangle: '#3fd6a4', circle: '#ff5d6c', cross: '#6c9cff', square: '#f08ad8' };
 // The robot's index finger on the shoulder button and the middle one on the trigger: how far up from the ring finger, and how far
 // they turn down when idle, pressing and holding
-const RING = [384, 515], INDEX_UP = 114, LONG_UP = 57, PRESS = [0.07, 0.105, 0.14];
+const RING = [384, 515], INDEX_UP = 119, LONG_UP = 61, PRESS = [0.07, 0.105, 0.14];
 // The human's: how far the index finger turns down, and how far the middle finger's tip goes down
 const TURN = [0.02, 0.045, 0.07], DIP = [0, 4, 8], INDEX_ROOT = [365, 388], CURL = { long: 170, angle: 0.35, from: 0.14, to: -0.6 };
 
@@ -160,8 +160,8 @@ export function drawHeldPad(g, s, press, art, elbows) {
     g.save(); g.translate(t[4], t[5]); g.beginPath(); g.arc(...BOLT, 18, 0, Math.PI * 2); g.clip(); put(art.hand); g.restore();
     g.fillStyle = '#2b2c31'; g.beginPath(); g.arc(joint[0], joint[1], 24 * size, 0, Math.PI * 2); g.fill();      // the round joint, so no gap shows when it bends
     part(art.thumb2, joint, t, size);
-    for (const [up, b] of [[LONG_UP, hand.trigger], [INDEX_UP, hand.bumper]]) {
-      g.save(); g.translate(RING[0], RING[1] - up); g.rotate(PRESS[press[b] || 0]); g.translate(-RING[0], -RING[1]); put(art.finger); g.restore();
+    for (const [up, b] of [[3], [LONG_UP, hand.trigger], [INDEX_UP, hand.bumper]]) {
+      g.save(); g.translate(RING[0], RING[1] - up); if (b) g.rotate(PRESS[press[b] || 0]); g.scale(1.02, 1.15); g.translate(-RING[0], -RING[1] - 4); put(art.finger); g.restore();
     }
   }
 
@@ -173,16 +173,17 @@ export function drawHeldPad(g, s, press, art, elbows) {
     for (const n in TIPS) { const d = Math.hypot(t[0] - TIPS[n][0], t[1] - TIPS[n][1]); if (d < off) { off = d; best = n; } }
     const mx = t[0] - TIPS[best][0], my = t[1] - TIPS[best][1], reach = Math.hypot(TIPS[best][0] - 350, TIPS[best][1] - 370);
     g.save(); if (elbows.own) { g.beginPath(); g.rect(276, 0, WIDE, 756); g.clip(); }
-    if (off < 0.3) put(art[best]); else bent(art[best], (x, y) => { const w = smooth((Math.hypot(x - 350, y - 370) - 45) / (reach - 70)); return [mx * w, my * w]; });
+    if (off < 0.3) put(art[best]); else bent(art[best], (x, y) => { const w = smooth((Math.hypot(x - 350, y - 370) - 68) / (reach - 90)); return [mx * w, my * w]; });
     g.restore();
-    // the index finger was drawn straight: it's laid along an arc, so it curves like the middle finger and lies close to it
-    g.save(); g.translate(INDEX_ROOT[0], INDEX_ROOT[1] + 11); g.rotate(TURN[press[hand.bumper] || 0]); g.scale(1.14, 1.2); g.translate(-INDEX_ROOT[0], -INDEX_ROOT[1]);
+    // The index finger was drawn straight, on the trigger. Its knuckle stays where it is, and from there it's laid along an arc: curved
+    // like the middle finger, and close to it
+    const { long, angle, from, to } = CURL, co = Math.cos(angle), si = Math.sin(angle), bend = (to - from) / long, turn = TURN[press[hand.bumper] || 0];
     bent(art.finger, (x, y) => {
-      const { long, angle, from, to } = CURL, dx = x - INDEX_ROOT[0], dy = y - INDEX_ROOT[1], co = Math.cos(angle), si = Math.sin(angle);
-      const along = dx * co + dy * si, side = dy * co - dx * si, bend = (to - from) / long, a = from + bend * Math.max(0, along), back = Math.min(0, along);
-      const u = (Math.sin(a) - Math.sin(from)) / bend + back * Math.cos(from) - side * Math.sin(a), v = (Math.cos(from) - Math.cos(a)) / bend + back * Math.sin(from) + side * Math.cos(a);
-      return [INDEX_ROOT[0] + u * co - v * si - x, INDEX_ROOT[1] + u * si + v * co - y];
+      const w = smooth((x - 405) / 85); if (!w) return [0, 0];
+      const dx = x - INDEX_ROOT[0], dy = y - INDEX_ROOT[1], side = dy * co - dx * si, a = from + bend * (dx * co + dy * si);
+      const u = (Math.sin(a) - Math.sin(from)) / bend - side * Math.sin(a), v = (Math.cos(from) - Math.cos(a)) / bend + side * Math.cos(a);
+      const X = (u * co - v * si) * 1.14, Y = (u * si + v * co) * 1.2;
+      return [(INDEX_ROOT[0] + X * Math.cos(turn) - Y * Math.sin(turn) - x) * w, (INDEX_ROOT[1] + 11 + X * Math.sin(turn) + Y * Math.cos(turn) - y) * w];
     });
-    g.restore();
   }
 }

@@ -180,11 +180,13 @@ def human(src, out):
     wrist = ramp(size, 258, 284, False)
     body = inner.copy(); body.paste(whole, mask=ImageChops.lighter(ImageChops.darker(ramp(size, 410, 418, False), ramp(size, 388, 396)), ramp(size, 470, 490)))
     body = keep(body, ramp(size, 357, 362)); closed = body.copy(); closed.paste(whole, mask=ImageOps.invert(ramp(size, 290, 320, False)))
-    save(keep(body, wrist), out / 'hand.png', (246, 350, 590, 584)); save(keep(closed, ImageChops.lighter(ramp(size, 357, 362), ImageOps.invert(ramp(size, 272, 290, False)))), out / 'hand_closed.png', (240, 325, 590, 584))
+    save(keep(body, wrist), out / 'hand.png', (246, 350, 590, 584)); save(keep(closed, ImageChops.lighter(ramp(size, 357, 362), ImageOps.invert(ramp(size, 296, 308, False)))), out / 'hand_closed.png', (240, 325, 590, 584))
+    rest = Image.new('L', size, 255); rest.paste(0, (431, 364, *size))      # the index finger is a picture of its own
     for name, im in (('stick', stick), ('top', top), ('inner', inner), ('bottom', low)):
-        save(keep(keep(im, ImageOps.invert(ramp(size, 366, 386))), wrist), out / f'thumb_{name}.png', (250, 195, 625, 390))
-    finger = outlined(top, smooth([(428, 386), (450, 398), (470, 408), (495, 416), (515, 424), (526, 437), (525, 453), (514, 464), (498, 465), (480, 458), (455, 446), (430, 436), (405, 426), (385, 414), (368, 402), (350, 392), (355, 375), (380, 365), (405, 368)]))
-    save(keep(finger, ramp(size, 366, 408, False)), out / 'finger.png', (345, 355, 535, 475))
+        save(keep(keep(keep(im, rest), ImageOps.invert(ramp(size, 366, 386))), wrist), out / f'thumb_{name}.png', (250, 195, 625, 390))
+    # the index finger with its knuckle, without an outline where it goes over into the hand
+    edge = smooth([(326, 402), (328, 352), (345, 346), (366, 350), (388, 352), (396, 346), (410, 350), (424, 356), (440, 361), (434, 372), (433, 382), (443, 386), (453, 391), (462, 397), (470, 400), (490, 402), (512, 408), (532, 422), (540, 450), (532, 466), (508, 471), (484, 467), (460, 464), (440, 465), (420, 462), (400, 453), (385, 444), (368, 426), (354, 406)])
+    save(keep(top, polygon(size, edge).filter(ImageFilter.GaussianBlur(1.5))), out / 'finger.png', (312, 336, 545, 482))
     end = mask(size, lambda d, s: d.rounded_rectangle(s(4, 300, 420, 620), 90 * SS, fill=255))
     arm = keep(top, ImageChops.multiply(end, ImageOps.invert(ramp(size, 284, 292, False)))); shape = arm.getchannel('A')
     line = ImageChops.subtract(shape, shape.filter(ImageFilter.MinFilter(7))); line.paste(0, (120, 0, *size)); arm.paste(PLUM, mask=line); arm.putalpha(shape)
