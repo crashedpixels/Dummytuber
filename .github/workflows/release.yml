@@ -61,8 +61,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           notes="Download **DummyTuber-${GITHUB_REF_NAME#v}-x86_64.AppImage** for Linux (make it executable, then run it) or **DummyTuber-${GITHUB_REF_NAME#v}-Windows-Portable.exe** for Windows. Kinect setup: see KINECT.md."
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          file="release-notes/$GITHUB_REF_NAME.md"
+          [ -f "$file" ] || { file="$RUNNER_TEMP/notes.md"; echo "$notes" > "$file"; }
+          if body=$(gh release view "$GITHUB_REF_NAME" --json body --jq .body 2>/dev/null); then
             gh release upload "$GITHUB_REF_NAME" dist/*.AppImage dist/*.exe --clobber
+            # Published from GitHub's page: fill in the description only if it was left empty
+            [ -n "$body" ] || gh release edit "$GITHUB_REF_NAME" --notes-file "$file"
           else
-            gh release create "$GITHUB_REF_NAME" dist/*.AppImage dist/*.exe --title "DummyTuber ${GITHUB_REF_NAME#v}" --notes "$notes"
+            gh release create "$GITHUB_REF_NAME" dist/*.AppImage dist/*.exe --title "DummyTuber ${GITHUB_REF_NAME#v}" --notes-file "$file"
           fi

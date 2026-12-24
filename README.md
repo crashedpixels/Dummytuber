@@ -77,6 +77,8 @@ git tag v1.0.14
 ```bash
 git push origin main v1.0.14
 ```
+Release notes come from `release-notes/<tag>.md`, such as `release-notes/v1.1.0.md`. Commit the file before publishing and leave the release's description empty; the build fills it in. A description you write yourself is kept.
+
 The release appears under **Releases** a few minutes later. To test a build without releasing, run the workflow from the **Actions** tab; the files are attached to the run.
 
 ## Build the desktop apps
