@@ -32,6 +32,8 @@
   button:hover { border-color: var(--accent); }
   button.on { background: var(--accent); color: #111; border-color: var(--accent); }
   input[type=range] { flex: 1; min-width: 80px; accent-color: var(--accent); }
+  #padTones { display: inline-flex; align-items: center; gap: 5px; }
+  #padTones button { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid #0006; } #padTones button.on { border-color: #fff; }
   input[type=color] { width: 34px; height: 24px; border: none; background: none; padding: 0; }
   select { background: #2a2f3a; color: var(--text); border: 1px solid #3a404c; border-radius: 6px; padding: 4px; font: inherit; }
   .param { display: grid; grid-template-columns: 112px 1fr 44px 16px; align-items: center; gap: 4px; margin: 2px 0; }
@@ -236,7 +238,7 @@
       <div class="ed-sec">PlayStation controller, through DummyPSC</div>
       <div class="row"><label><input type="checkbox" id="padOn"> Avatar holds a controller that moves with yours</label></div>
       <div class="row" id="padLook"><label>Hands <select id="padHands"><option value="auto">Match the model</option><option value="robot">Robot</option><option value="human">Human</option></select></label>
-        <label>Skin <input type="color" id="padSkin" value="#f1c7a5"></label><label>Size <input type="range" id="padSize" min="60" max="150" step="5" value="100" style="width:90px"></label></div>
+        <span id="padTones"><label>Skin</label> <button type="button" data-c="#f1c7a5" title="Light"></button><button type="button" data-c="#d6a077" title="Medium"></button><button type="button" data-c="#a76d45" title="Tan"></button><button type="button" data-c="#6b4028" title="Deep"></button><input type="color" id="padSkin" value="#f1c7a5" title="Any other color"></span><label>Size <input type="range" id="padSize" min="60" max="150" step="5" value="100" style="width:90px"></label></div>
       <div class="hint" id="padSt"></div>
       <div class="ed-sec">Counter-Strike 2 and Dota 2</div>
       <div class="hint">Adds a small file to each game, using Valve's own feature for this. Restart the game afterwards.</div>
@@ -1890,11 +1892,15 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   };
   $('#seOut').onclick = () => { B.streamelementsStop(true); B.auto('streamelementsAuto', false); $('#seToken').placeholder = 'paste token'; };
   const showPad = () => { const on = $('#padOn').checked; localStorage.setItem('dummytuberPad', on ? '1' : ''); if (on !== heldPad.isOn()) { heldPad.show(on); B.padWatch(on); } live.sendPad(); };
+  const tones = [...document.querySelectorAll('#padTones button')], markTone = () => { for (const b of tones) b.classList.toggle('on', b.dataset.c === $('#padSkin').value); };
+  for (const b of tones) { b.style.background = b.dataset.c; b.onclick = () => { $('#padSkin').value = b.dataset.c; dressPad(); }; }
   const dressPad = () => {
+    markTone();
     const look = { hands: $('#padHands').value, skin: $('#padSkin').value, size: +$('#padSize').value };
     localStorage.setItem('dummytuberPadLook', JSON.stringify(look)); heldPad.dress(look); live.sendPad();
   };
   try { const l = JSON.parse(localStorage.getItem('dummytuberPadLook')); if (l) { $('#padHands').value = l.hands; $('#padSkin').value = l.skin; $('#padSize').value = l.size; heldPad.dress(l); } } catch (e) {}
+  markTone();
   for (const id of ['#padHands', '#padSkin', '#padSize']) $(id).oninput = dressPad;
   $('#padOn').onchange = showPad;
   B.onPad((s) => { heldPad.move(s); live.sendPad(); });

@@ -56,19 +56,20 @@ export function handsFor(kind) {
   return loaded[kind].ready ? loaded[kind] : null;
 }
 
-// The human hands are painted purple. This gives them a skin tone: shadows get warmer, highlights and nails paler
+// The human hands are painted purple. This gives them any color: highlights and nails get paler, and shadows warmer when it's a human tone
 const PURPLE = 157;                                            // how light the plain purple is
 export function tinted(art, tone) {
   if (art.tone === tone) return;
   art.tone = tone;
   const T = [1, 3, 5].map((i) => parseInt(tone.slice(i, i + 2), 16));
+  const warm = smooth((T[0] - T[2]) / 40) * smooth((T[0] - T[1]) / 15), curve = [0.75, 1.15, 1.2].map((c) => lerp(1.1, c, warm)), pale = [255, 240, 232].map((c) => lerp(250, c, warm));
   for (const name of Object.keys(PARTS.human)) {
     const p = art[name], c = p.painted = document.createElement('canvas'); c.width = p.image.width; c.height = p.image.height;
     const q = c.getContext('2d'); q.drawImage(p.image, 0, 0);
     const d = q.getImageData(0, 0, c.width, c.height), v = d.data;
     for (let i = 0; i < v.length; i += 4) if (v[i + 3]) {
       const f = (v[i] * 0.3 + v[i + 1] * 0.59 + v[i + 2] * 0.11) / PURPLE, up = Math.max(0, f - 1), low = Math.min(1, f);
-      for (let n = 0; n < 3; n++) { const k = T[n] * low ** [0.75, 1.15, 1.2][n]; v[i + n] = k + ([255, 240, 232][n] - k) * Math.min(0.75, up * 1.5); }
+      for (let n = 0; n < 3; n++) { const k = T[n] * low ** curve[n]; v[i + n] = k + (pale[n] - k) * Math.min(0.75, up * 1.5); }
     }
     q.putImageData(d, 0, 0);
   }
