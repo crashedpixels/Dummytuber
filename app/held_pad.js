@@ -14,7 +14,7 @@ const MIDDLE = [672, 380], PER_UNIT = 2.16, WIDE = 1344;       // the controller
 const WRIST = [268, 420], KNUCKLE = [440, 270], BOLT = [433.5, 292];      // the thumb turns on its knuckle, just above the bolt
 // Where the end of the model's own forearm goes, tucked into the hand, and how steeply the hand slopes down from there: along the line
 // from the middle of its wrist to the middle of its knuckles
-export const CUFF_AT = [(MIDDLE[0] - 300) / PER_UNIT, (404 - MIDDLE[1]) / PER_UNIT], CUFF_SLOPE = 0.24;
+export const CUFF_AT = [(MIDDLE[0] - 300) / PER_UNIT, (388 - MIDDLE[1]) / PER_UNIT], CUFF_SLOPE = 0.24;
 // picture: [file, x, y, and the two joints it lies between]
 const PARTS = {
   robot: {
