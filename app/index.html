@@ -1505,14 +1505,15 @@ const heldPad = (() => {
     const D = uu * vv - uw * uw || 1e-12, a = (xu * vv - xv * uw) / D, b = (xv * uu - xu * uw) / D, c = (yu * vv - yv * uw) / D, d = (yv * uu - yu * uw) / D;
     return ([u, v]) => [a * (u - mu) + b * (v - mv) + mx, c * (u - mu) + d * (v - mv) + my];
   }
-  function restOf(mesh) {        // { rest: its points hanging down, box: around them, uv: from there to its picture }
+  function restOf(mesh) {        // { rest: its points hanging down, box: around them }
     const { bones } = ownArms();
     if (!bones.has(mesh)) {
       const m = model.m, from = m['artMeshes.uvSourcesBeginIndices'][mesh], uv = m['uvs.xys'].slice(from, from + model.meshPts[mesh].length), to = fit(uv, model.meshPts[mesh]);
       const o = to([0, 0]), axis = (q) => { const t = to(q), d = [t[0] - o[0], t[1] - o[1]], l = Math.hypot(...d); return Math.abs(d[0]) > Math.abs(d[1]) ? [Math.sign(d[0]) * l, 0] : [0, Math.sign(d[1]) * l]; };      // however the arm swings at this moment
-      const U = axis([1, 0]), V = axis([0, 1]), rest = new Float32Array(uv.length), box = [1e9, 1e9, -1e9, -1e9], D = U[0] * V[1] - V[0] * U[1];
+      const U = axis([1, 0]), V = axis([0, 1]), rest = new Float32Array(uv.length), box = [1e9, 1e9, -1e9, -1e9];
       for (let k = 0; k < uv.length; k += 2) { rest[k] = U[0] * uv[k] + V[0] * uv[k + 1]; rest[k + 1] = U[1] * uv[k] + V[1] * uv[k + 1]; box[0] = Math.min(box[0], rest[k]); box[1] = Math.min(box[1], rest[k + 1]); box[2] = Math.max(box[2], rest[k]); box[3] = Math.max(box[3], rest[k + 1]); }
-      bones.set(mesh, { rest, box, uv: ([x, y]) => [(x * V[1] - y * V[0]) / D, (y * U[0] - x * U[1]) / D] });
+      const made = { rest, box }; if (!(box[3] - box[1] > 1e-6)) return made;      // the model has no pose yet
+      bones.set(mesh, made);
     }
     return bones.get(mesh);
   }
@@ -1537,20 +1538,28 @@ const heldPad = (() => {
   const scaleOf = () => Math.min(canvas.clientWidth, canvas.clientHeight) * view.zoom;
   const toPixels = ([x, y]) => [canvas.clientWidth / 2 + (x - view.cx) * scaleOf(), canvas.clientHeight / 2 + (y - view.cy) * scaleOf()];
   const fromPixels = ([x, y]) => [(x - canvas.clientWidth / 2) / scaleOf() + view.cx, (y - canvas.clientHeight / 2) / scaleOf() + view.cy];
+  // Arms that hold something are tense, so they hardly sway. CrashDummyVillain's also swing out at the shoulder, which leaves room for the
+  // whole length of his forearms
+  const OUT = 7; let held = 0;
+  function pose(dt) {
+    const own = ownArms(); held = ease(held, on && own ? 1 : 0, dt, 8); if (!own || held < 0.001) return;
+    const out = own.upper.every(hasJoint) ? OUT : 0;
+    for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in model.index) model.set(id, model.get(id) * (1 - 0.8 * held) + (id.endsWith('A') ? out * held : 0));
+  }
   const SEAT = [0.06, 0.03];     // how far the bent forearm moves in and up, so its elbow sits under the upper arm
   function bend(mesh) {          // the forearm's points, turned at the elbow so that it ends at the controller
     if (!on || bare || !wrists || wrists.model !== model || !ownArms() || !ownArms().meshes.includes(mesh)) return null;
     const { rest, elbow, wrist, now } = bone(mesh), left = toPixels(now(elbow))[0] < wrists.middle, tall = wrist[1] - elbow[1];
     const e = now([elbow[0] + (left ? 1 : -1) * tall * SEAT[0], elbow[1] - tall * SEAT[1]]), to = fromPixels(left ? wrists.left : wrists.right);
     const rx = wrist[0] - elbow[0], ry = wrist[1] - elbow[1], long = Math.hypot(rx, ry), want = Math.hypot(to[0] - e[0], to[1] - e[1]), end = now(wrist), size = Math.hypot(end[0] - e[0], end[1] - e[1]) / long;
-    const ux = rx / long, uy = ry / long, tx = (to[0] - e[0]) / want, ty = (to[1] - e[1]) / want, short = want / long, thin = 0.92 * size, way = left ? 1 : -1, hx = Math.cos(wrists.tilt) * way, hy = Math.sin(wrists.tilt) * way;
+    const ux = rx / long, uy = ry / long, tx = (to[0] - e[0]) / want, ty = (to[1] - e[1]) / want, short = want / long, thin = 0.92 * size, way = left ? 1 : -1, slope = wrists.tilt + CUFF_SLOPE * way, hx = Math.cos(slope) * way, hy = Math.sin(slope) * way;
     const out = new Float32Array(rest.length);
     for (let k = 0; k < rest.length; k += 2) {
       const dx = rest[k] - elbow[0], dy = rest[k + 1] - elbow[1], a = dx * ux + dy * uy, far = a / long;
       const b = (dy * ux - dx * uy) * thin, joint = size * 0.85, knee = 0.19;      // the elbow keeps its shape, and what's in front of it makes up the length
       const along = far < knee ? a * joint : knee * long * joint + (far - knee) / (1 - knee) * (want - knee * long * joint);
       // the cuff points straight into the hand, and the arm curves from one to the other
-      const c = (wrist[1] - rest[k + 1]) * short, d = (wrist[0] - rest[k]) * thin, w = ease01((far - 0.15) / 0.8);
+      const c = (wrist[1] - rest[k + 1]) * short, d = (wrist[0] - rest[k]) * thin * 0.84, w = ease01((far - 0.15) / 0.8);
       out[k] = (e[0] + tx * along - ty * b) * (1 - w) + (to[0] - hx * c - hy * d) * w; out[k + 1] = (e[1] + ty * along + tx * b) * (1 - w) + (to[1] - hy * c + hx * d) * w;
     }
     return out;
@@ -1559,8 +1568,8 @@ const heldPad = (() => {
     const own = ownArms();
     if (own) {
       let [a, b] = own.meshes.map((m) => { const k = bone(m); return toPixels(k.now(k.elbow)); }); if (a[0] > b[0]) [a, b] = [b, a];
-      const d = b[0] - a[0];
-      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - d * 0.14, k: d * 0.27 / 200, turn: Math.atan2(b[1] - a[1], d) * 0.8, elbows: [a, b], own: true };
+      const d = b[0] - a[0], long = own.meshes.reduce((sum, m) => { const k = bone(m), [e, f] = [k.now(k.elbow), k.now(k.wrist)]; return sum + Math.hypot(f[0] - e[0], f[1] - e[1]) / 2; }, 0) * scaleOf();
+      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, k: long / 358, turn: Math.atan2(b[1] - a[1], d) * 0.8, elbows: [a, b], own: true };
     }
     if (!loose || loose.model !== model || performance.now() - loose.when > 2000) {      // reading the picture back is slow
       const src = model.is3D ? model.canvas : canvas, b = src.width && whileBare(avatarBounds);
@@ -1571,13 +1580,13 @@ const heldPad = (() => {
     const x = n.x * w, y = n.y * h, d = n.d * h;
     return { x, y, k: d * 0.33 / 200, turn: 0, elbows: [[x - d * 0.46, y + d * 0.42], [x + d * 0.46, y + d * 0.42]], own: false };
   }
-  // The hands weigh something: they come along a little late, and swing past before they settle, like the rest of the arms
+  // The hands weigh something: they come along a touch late
   function swing(p, dt) {
-    const [x, y] = fromPixels([p.x, p.y]), goal = { x, y, turn: p.turn }, most = { x: 0.12, y: 0.12, turn: 0.15 }, unit = p.k / scaleOf() * 740;      // unit: from elbow to elbow
+    const [x, y] = fromPixels([p.x, p.y]), goal = { x, y, turn: p.turn }, most = { x: 0.035, y: 0.035, turn: 0.04 }, unit = p.k / scaleOf() * 740;      // unit: from elbow to elbow
     if (!weight || weight.model !== model || !sways) weight = { model, x: [x, 0], y: [y, 0], turn: [p.turn, 0] };
     for (const k in goal) {
       const v = weight[k], room = most[k] * (k === 'turn' ? 1 : unit), n = Math.ceil(dt / 0.008) || 1;
-      for (let i = 0; i < n; i++) { v[1] += ((goal[k] - v[0]) * 130 - v[1] * 9) * dt / n; v[0] += v[1] * dt / n; }
+      for (let i = 0; i < n; i++) { v[1] += ((goal[k] - v[0]) * 700 - v[1] * 46) * dt / n; v[0] += v[1] * dt / n; }
       const kept = clamp(v[0], goal[k] - room, goal[k] + room); if (kept !== v[0]) { v[0] = kept; v[1] = 0; }
     }
     [p.x, p.y] = toPixels([weight.x[0], weight.y[0]]); p.turn = weight.turn[0];
@@ -1639,7 +1648,7 @@ const heldPad = (() => {
     picture(p, kind, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) }, p.k * dpr, art, padName, pad);
     g.restore();
   }
-  return { step, draw, bend, cut, isOn: () => on, state: () => ({ on, input, look, sways }), sway(v) { sways = !!v; }, dress(l) { chosen = { ...chosen, ...l }; look = { ...chosen, ...over }; },
+  return { step, draw, pose, bend, cut, isOn: () => on, state: () => ({ on, input, look, sways }), sway(v) { sways = !!v; }, dress(l) { chosen = { ...chosen, ...l }; look = { ...chosen, ...over }; },
     wear(l) { over = l; look = { ...chosen, ...over }; },                // for a while, on top of what was chosen
     show(v) { on = !!v; if (!on) wrists = null; }, move(s) { input = s ? { ...REST, ...s } : REST; },
     hides: (mesh) => !!wrists && !bare && wrists.model === model && ownArms().hands.has(mesh),
@@ -2137,6 +2146,7 @@ function update(dt, nowMs) {
   if (physics && $('#physics').checked) physics.update(dt);
   if (body && !demo.name) for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in vals && !pinned.has(id)) model.set(id, vals[id]);  // tracked arms win over sway
   for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in rx && !pinned.has(id)) { if (!body || demo.name) model.set(id, model.get(id) + rx[id]); }   // reactions move arms on top of the sway too
+  heldPad.pose(dt);
   model.evaluate();
 }
 // ------------------------------------------------------------------ OBS browser source (see obs_output.js): the window
@@ -2235,7 +2245,7 @@ $('#bgMode').onchange();
 
 // ------------------------------------------------------------------ rig editor
 import { startEditor } from './rig_editor/editor.js';
-import { drawHeldPad, handsFor, padFor, PADS, tinted, lightUp, CUFF_AT } from './held_pad.js';
+import { drawHeldPad, handsFor, padFor, PADS, tinted, lightUp, CUFF_AT, CUFF_SLOPE } from './held_pad.js';
 import { VRMModel, LIGHT_PRESETS } from './three/vrm_model.js';
 import { OneEuro, faceGeometry, stabilizeBlink, makeCalib, eyeOpen, mouthOpen, poseToBody, handCurls } from './tracking/accuracy.js';
 const editorCtx = {
