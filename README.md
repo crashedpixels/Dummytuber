@@ -23,7 +23,9 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `hue_main.js` | Philips Hue lights for rules |
 | `streamlabs_main.js` | YouTube Super Chats and members, and tips, through Streamlabs |
 | `streamelements_main.js` | StreamElements tips |
-| `app/held_pad_art.js` | The controller the avatar holds, and its robot and human hands |
+| `app/held_pad_sprites.js`, `app/held_pad/` | The controller the avatar holds with robot hands: painted pictures, cut at the joints |
+| `tools/build_pad_art.py`, `tools/pad_art/` | Cuts those pictures out of their green-screen drawings |
+| `app/held_pad_art.js` | The same with human hands, drawn in code |
 | `psc_main.js` | DummyPSC: live controller input for the avatar's hands, rumble and lightbar flashes |
 | `games_main.js` | Counter-Strike 2 and Dota 2 events, through Valve's Game State Integration |
 | `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |

@@ -32,6 +32,7 @@
       "games_main.js",
       "obs_output.js",
       "tools/**/*",
+      "!tools/pad_art/**",
       "sidecar.js",
       "kinect_main.js",
       "streamdeck/**/*",

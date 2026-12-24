@@ -1491,7 +1491,7 @@ const heldPad = (() => {
   // Drawing the hands takes a while, so the finished picture is kept and only drawn again when an input or the arms changed.
   // It's made for a slightly larger size, in steps, so breathing doesn't need a new one.
   const kept = document.createElement('canvas'), kg = kept.getContext('2d'); let keptKey = '';
-  function picture(p, kind, elbows, scale) {
+  function picture(p, kind, elbows, scale, art) {
     const step = (v, n) => Math.round(v * n) / n, s = { buttons: input.buttons }, size = Math.ceil(scale * 8) / 8;
     for (const k of ['lx', 'ly', 'rx', 'ry']) s[k] = step(input[k], 12);
     for (const n of [-1, 1]) if (elbows.own) elbows[n] = [n * 370, 104]; else elbows[n] = elbows[n].map((v) => step(v, 0.2));
@@ -1500,7 +1500,7 @@ const heldPad = (() => {
     const key = JSON.stringify([kind, look.skin, size, s, elbows, press.l1, press.r1, press.l2, press.r2, thumbs]);
     if (key !== keptKey) {
       keptKey = key; kept.width = Math.ceil((right - left) * size); kept.height = Math.ceil((low - top) * size);
-      kg.setTransform(size, 0, 0, size, -left * size, -top * size); drawHeldPad(kg, s, press, skin, elbows);
+      kg.setTransform(size, 0, 0, size, -left * size, -top * size); if (art) drawArtPad(kg, s, press, art, elbows); else drawHeldPad(kg, s, press, skin, elbows);
     }
     g.drawImage(kept, left, top, kept.width / size, kept.height / size);
   }
@@ -1524,12 +1524,15 @@ const heldPad = (() => {
     for (const k in lean) lean[k] = ease(lean[k], k[1] === 'x' ? -s[k] : s[k], dt, 14);
     const tilt = lean.lx * 0.03 + lean.rx * 0.07, x = p.x + (lean.lx * 7 + lean.rx * 2) * p.k, y = p.y + (bob - lean.ly * 5 - lean.ry * 3) * p.k, co = Math.cos(tilt), si = Math.sin(tilt);
     const world = (lx, ly) => [x + (lx * co - ly * si) * p.k, y + (lx * si + ly * co) * p.k];
-    wrists = p.own ? { model, middle: p.x, left: world(-WRIST[0], WRIST[1]), right: world(...WRIST) } : null;
+    const kind = look.hands === 'auto' ? (p.own ? 'robot' : 'human') : look.hands, art = kind === 'robot' ? artFor(kind) : null, wrist = kind === 'robot' ? ART_WRIST : WRIST;
+    wrists = p.own ? { model, middle: p.x, left: world(-wrist[0], wrist[1]), right: world(...wrist) } : null;
+    if (kind === 'robot' && !art) return;                // its pictures are still loading
     g.save(); g.translate(x, y); g.rotate(tilt); g.scale(p.k, p.k);
     const local = ([ex, ey]) => { const dx = (ex - x) / p.k, dy = (ey - y) / p.k; return [dx * co + dy * si, dy * co - dx * si]; };
-    const kind = look.hands === 'auto' ? (p.own ? 'robot' : 'human') : look.hands;
+    if (kind === 'robot' && !p.own) p.elbows = [[x - 480 * p.k, y + 190 * p.k], [x + 480 * p.k, y + 190 * p.k]];      // its arms come in flatter
+    if (press.kind !== kind) { delete press.thumb1; delete press['thumb-1']; press.kind = kind; }      // each kind keeps its thumbs its own way
     if (!skin || skin.of !== kind + look.skin) skin = { ...skinOf(kind, look.skin), of: kind + look.skin };
-    picture(p, kind, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) }, p.k * dpr);
+    picture(p, kind, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) }, p.k * dpr, art);
     g.restore();
   }
   return { draw, bend, isOn: () => on, state: () => ({ on, input, look }), dress(l) { look = { ...look, ...l }; },
@@ -2116,6 +2119,7 @@ $('#bgMode').onchange();
 // ------------------------------------------------------------------ rig editor
 import { startEditor } from './rig_editor/editor.js';
 import { drawHeldPad, skinOf, WRIST } from './held_pad_art.js';
+import { drawArtPad, artFor, ART_WRIST } from './held_pad_sprites.js';
 import { VRMModel, LIGHT_PRESETS } from './three/vrm_model.js';
 import { OneEuro, faceGeometry, stabilizeBlink, makeCalib, eyeOpen, mouthOpen, poseToBody, handCurls } from './tracking/accuracy.js';
 const editorCtx = {
