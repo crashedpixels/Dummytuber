@@ -86,7 +86,7 @@ export function drawArtPad(g, s, press, art, elbows) {
     const goal = key ? [SPOTS[key][0] + 26, SPOTS[key][1] + 1, 0.42, 78] : [603 + dx, 247 + dy, 0.06, 98];      // tip, angle and length
     const t = press['thumb' + hand.side] || (press['thumb' + hand.side] = [...goal]); goal.forEach((v, n) => { t[n] = lerp(t[n], v, press.fast); });
     const joint = [t[0] - Math.cos(t[2]) * t[3], t[1] - Math.sin(t[2]) * t[3]], base = [Math.min(404, joint[0] - 46), 300];
-    part(art.thumb1, base, joint, 0.95); put(art.hand); part(art.thumb2, joint, t, 0.7 + t[3] * 0.003);
+    put(art.hand); part(art.thumb1, base, joint, 0.95); part(art.thumb2, joint, t, 0.7 + t[3] * 0.003);
 
     for (const [[knuckle, tips], b] of [[LONG, hand.trigger], [INDEX, hand.bumper]]) part(art.finger, knuckle, tips[press[b] || 0], 0.86);
   });
