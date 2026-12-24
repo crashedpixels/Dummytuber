@@ -8,9 +8,7 @@ name: Build and release
 
 on:
   push:
-    tags: ['v*']
-  release:
-    types: [published]
+    tags: ['v*'] # publishing a release on GitHub creates its tag, so that starts this too
   workflow_dispatch:
 
 permissions:
