@@ -23,7 +23,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `hue_main.js` | Philips Hue lights for rules |
 | `streamlabs_main.js` | YouTube Super Chats and members, and tips, through Streamlabs |
 | `streamelements_main.js` | StreamElements tips |
-| `app/held_pad_sprites.js`, `app/held_pad/` | The controller the avatar holds with robot hands: painted pictures, cut at the joints |
+| `app/held_pad_sprites.js`, `app/held_pad/` | The controller the avatar holds with robot hands: painted pictures |
 | `tools/build_pad_art.py`, `tools/pad_art/` | Cuts those pictures out of their green-screen drawings |
 | `app/held_pad_art.js` | The same with human hands, drawn in code |
 | `psc_main.js` | DummyPSC: live controller input for the avatar's hands, rumble and lightbar flashes |
@@ -67,7 +67,7 @@ These are rule triggers too. If you signed in to Twitch before they were added, 
 In a rule's text, `{input}` is the goal's description, the poll's or prediction's title, or the winning answer when it ends. Twitch doesn't say when an ad break is over, so **Twitch ads end** goes by its announced length.
 
 ## A controller in the avatar's hands
-With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Stream integrations > Avatar holds a controller that moves with yours**. It moves with the sticks, buttons and triggers of your real PlayStation controller, in the window and in OBS. The controller is tipped toward the viewer, so the face buttons, D-pad, sticks, touchpad, shoulder buttons and triggers all show. They're upside down, with left and right swapped, as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press. The index fingers (shoulder buttons) and middle fingers (triggers) have three frames: idle, pressing and holding. The other two fingers stay around the grip. A rule can show or hide it with **Avatar holds controller**.
+With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Stream integrations > Avatar holds a controller that moves with yours**. It moves with the sticks, buttons and triggers of your real PlayStation controller, in the window and in OBS. The controller is tipped toward the viewer, so the face buttons, D-pad, sticks, touchpad, shoulder buttons and triggers all show. They're upside down, with left and right swapped, as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press. The index fingers (shoulder buttons) and middle fingers (triggers) are whole and push down slightly in three frames: idle, pressing and holding. The thumb tips always point toward the middle of the controller. The other two fingers stay around the grip. A rule can show or hide it with **Avatar holds controller**.
 
 - **Hands:** a robot's, in CrashDummyVillain's style, or a human's. **Match the model** gives CrashDummyVillain robot hands and other models human ones.
 - **Skin:** the color of the human hands and arms.
