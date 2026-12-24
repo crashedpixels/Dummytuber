@@ -235,7 +235,7 @@
       <div class="hint">Tips. Copy your JWT token in StreamElements under your account's Channels. It gives full access to your StreamElements account, so don't show it on stream.</div>
       <div class="row ig"><label>JWT token</label><input id="seToken" type="password" size="12" placeholder="paste token"><button id="seGo">Connect</button><button id="seOut">Forget</button></div>
       <div class="hint" id="seSt"></div>
-      <div class="ed-sec">PlayStation controller, through DummyPSC</div>
+      <div class="ed-sec">Your controller, through DummyPSC</div>
       <div class="row"><label><input type="checkbox" id="padOn"> Avatar holds a controller that moves with yours</label></div>
       <div class="row" id="padLook"><label>Hands <select id="padHands"><option value="auto">Match the model</option><option value="robot">Robot</option><option value="human">Human</option></select></label>
         <label>Controller <select id="padKind"><option value="auto">Match mine</option><option value="ps4">PlayStation 4</option><option value="ps5">PlayStation 5</option><option value="xbox">Xbox</option><option value="switch">Switch Pro</option></select></label>
@@ -1304,6 +1304,36 @@ function reactionOffsets(dt) {
 // ------------------------------------------------------------------ actions: one runner for the control API, Stream
 // Deck / DummyDeck buttons and Twitch / Discord rules
 const timers = {};
+// Looks: things a viewer can change for a while. Each is laid over your own setting, which comes back when the time is up.
+// To add one, give it a name, read(text) that returns the value or undefined, and, if it isn't about the held controller, its own put().
+const names = (list) => ({ choices: Object.keys(list), read: (t) => list[t] ?? Object.values(list).find((v) => v === t) });
+const COLORS = { 'alien green': '#6fcf5f', 'alien blue': '#5aa9e6', purple: '#a56be0', grey: '#a9b0b8', light: '#f1c7a5', medium: '#d6a077', tan: '#a76d45', deep: '#6b4028' };
+function readColor(t) {          // one of ours, #rrggbb, or any color CSS knows by name
+  if (COLORS[t]) return COLORS[t];
+  if (!/^(#[0-9a-f]{6}|[a-z]+)$/.test(t) || !CSS.supports('color', t) || /^(transparent|currentcolor|inherit|initial|unset|revert)$/.test(t)) return undefined;
+  const g = document.createElement('canvas').getContext('2d'); g.fillStyle = t; return /^#/.test(g.fillStyle) ? g.fillStyle : undefined;
+}
+const LOOKS = {
+  controller: { ...names({ 'playstation 4': 'ps4', 'playstation 5': 'ps5', xbox: 'xbox', switch: 'switch' }), wear: (v) => ({ pad: v }) },
+  hands: { ...names({ robot: 'robot', human: 'human' }), wear: (v) => ({ hands: v }) },
+  skin: { choices: Object.keys(COLORS), read: readColor, wear: (v) => ({ skin: v, hands: 'human' }) },   // robot hands have no skin
+  size: { choices: ['tiny', 'big', 'huge'], read: (t) => ({ tiny: 50, big: 150, huge: 220 })[t] ?? (Number.isFinite(parseFloat(t)) ? clamp(parseFloat(t), 40, 250) : undefined), wear: (v) => ({ size: v }) },
+};
+const worn = new Map();          // what -> { to, value }, the newest last
+function wearLooks() { heldPad.wear(Object.assign({}, ...[...worn].map(([k, w]) => LOOKS[k].wear(w.value)))); live.sendPad(); }
+function takeOff(what) { clearTimeout(timers['look:' + what]); worn.delete(what); }
+function changeLook(what, to, secs) {
+  const look = LOOKS[what]; if (!look) return { ok: false, error: `No look called ${what} (have: ${Object.keys(LOOKS).join(', ')})` };
+  to = String(to ?? '').trim().toLowerCase();
+  if (to === 'random') { const others = look.choices.filter((c) => c !== (worn.get(what) || {}).to); to = others[Math.floor(Math.random() * others.length)]; }
+  if (to === 'normal') { takeOff(what); wearLooks(); return { ok: true, message: `The ${what} is back to normal` }; }
+  const value = look.read(to);
+  if (value === undefined) return { ok: false, error: `The ${what} can't be "${to}" (try: ${look.choices.join(', ')}, random or normal)` };
+  if (!heldPad.isOn()) return { ok: false, error: "The avatar isn't holding a controller" };
+  takeOff(what); worn.set(what, { to, value }); wearLooks();
+  if (secs) timers['look:' + what] = setTimeout(() => { takeOff(what); wearLooks(); }, secs * 1000);
+  return { ok: true, message: `The ${what} is ${to}${secs ? ` for ${secs} s` : ''}` };
+}
 function setExpr(name, on) {
   const e = expressions.find((x) => x.name.toLowerCase() === String(name).toLowerCase());
   if (!e) return false;
@@ -1319,7 +1349,7 @@ async function runAction(a) {
   switch (type) {
     case '_state': return { ok: true, model: modelJson ? 'CrashDummyVillain' : null, expressions: expressions.map((e) => e.name), active: expressions.filter((e) => e.on).map((e) => e.name),
       reactions: Object.keys(REACTIONS), motions: motionNames(), params: model ? model.ids : [], backgrounds: BACKGROUNDS,
-      rules: window.DT_ruleNames ? window.DT_ruleNames() : [], controller: heldPad.isOn(), lighting: model && model.is3D ? Object.keys(LIGHT_PRESETS) : [] };
+      rules: window.DT_ruleNames ? window.DT_ruleNames() : [], controller: heldPad.isOn(), looks: Object.fromEntries([...worn].map(([k, w]) => [k, w.to])), look_choices: Object.fromEntries(Object.entries(LOOKS).map(([k, l]) => [k, l.choices])), lighting: model && model.is3D ? Object.keys(LIGHT_PRESETS) : [] };
     case 'expression': {
       const mode = String(a.mode || (secs ? 'timed' : 'toggle')).toLowerCase();
       const e = expressions.find((x) => x.name.toLowerCase() === String(a.name).toLowerCase());
@@ -1378,6 +1408,8 @@ async function runAction(a) {
       if (!window.integBridge) return { ok: false, error: 'Discord needs the desktop app' };
       return window.integBridge.discordPost(String(a.text || ''), a.snapshot ? snapshotPng() : null);
     }
+    case 'look': return changeLook(String(a.what || '').toLowerCase(), a.to, secs);
+    case 'look_reset': for (const what of [...worn.keys()]) takeOff(what); wearLooks(); return { ok: true, message: 'The look is back to normal' };
     case 'controller': {
       const mode = String(a.mode || 'toggle').toLowerCase();
       if (!['on', 'off', 'toggle'].includes(mode)) return { ok: false, error: 'The controller can be on, off or toggle' };
@@ -1441,7 +1473,7 @@ function snapshotPng() { render(model); return model && model.is3D ? model.snaps
 const heldPad = (() => {
   const c = $('#pad'), g = c.getContext('2d');
   const REST = { lx: 0, ly: 0, rx: 0, ry: 0, l2: 0, r2: 0, buttons: [] };
-  let on = false, input = REST, mine = 'ps4', arms = null, loose = null, bob = 0, wrists = null, look = { hands: 'auto', pad: 'auto', skin: '#f1c7a5', size: 100 };
+  let on = false, input = REST, mine = 'ps4', arms = null, loose = null, bob = 0, wrists = null, chosen = { hands: 'auto', pad: 'auto', skin: '#f1c7a5', size: 100 }, look = chosen, over = {};
   const press = { l1: 0, r1: 0, l2: 0, r2: 0 }, FRAME = 0.045, waited = {}, lean = { lx: 0, ly: 0, rx: 0, ry: 0 };       // where the sticks push the controller
   const ease = (from, to, dt, rate = 18) => from + (to - from) * (1 - Math.exp(-rate * dt));
 
@@ -1528,7 +1560,7 @@ const heldPad = (() => {
     const tilt = lean.lx * 0.03 + lean.rx * 0.07, x = p.x + (lean.lx * 7 + lean.rx * 2) * p.k, y = p.y + (bob - lean.ly * 5 - lean.ry * 3) * p.k, co = Math.cos(tilt), si = Math.sin(tilt);
     const world = (lx, ly) => [x + (lx * co - ly * si) * p.k, y + (lx * si + ly * co) * p.k];
     const kind = look.hands === 'auto' ? (p.own ? 'robot' : 'human') : look.hands, art = handsFor(kind);
-    if (input.model) mine = input.model.startsWith('dualsense') ? 'ps5' : 'ps4';
+    if (input.model) mine = ({ xbox: 'xbox', switch_pro: 'switch' })[input.model] || (input.model.startsWith('dualsense') ? 'ps5' : 'ps4');
     const padName = PADS[look.pad] ? look.pad : mine, pad = padFor(padName);
     wrists = p.own ? { model, middle: p.x, left: world(-WRIST_AT[0], WRIST_AT[1]), right: world(...WRIST_AT) } : null;
     if (!art || !pad) return;                // the pictures are still loading
@@ -1540,7 +1572,8 @@ const heldPad = (() => {
     picture(p, kind, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) }, p.k * dpr, art, padName, pad);
     g.restore();
   }
-  return { draw, bend, isOn: () => on, state: () => ({ on, input, look }), dress(l) { look = { ...look, ...l }; },
+  return { draw, bend, isOn: () => on, state: () => ({ on, input, look }), dress(l) { chosen = { ...chosen, ...l }; look = { ...chosen, ...over }; },
+    wear(l) { over = l; look = { ...chosen, ...over }; },                // for a while, on top of what was chosen
     show(v) { on = !!v; if (!on) wrists = null; }, move(s) { input = s ? { ...REST, ...s } : REST; },
     hides: (mesh) => !!wrists && !bare && wrists.model === model && ownArms().hands.has(mesh),
     inFront: (mesh) => !!wrists && !bare && wrists.model === model && ownArms().meshes.includes(mesh) };
@@ -1705,6 +1738,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     lighting: ['Lighting (3D)', 'preset'], deck_press: ['Press DummyDeck pad', 'pad'],
     hue_flash: ['Hue lights: flash', 'light', 'color', 'seconds'], hue_set: ['Hue lights: color', 'light', 'color', 'brightness', 'back'], hue_scene: ['Hue scene', 'scene', 'back'],
     controller_rumble: ['Controller: rumble', 'strength', 'seconds'], controller_flash: ['Controller: flash light', 'color', 'seconds'], controller: ['Avatar holds controller', 'hold'],
+    look: ['Change the look', 'what', 'to', 'seconds'], look_reset: ['Look: back to normal'],
   };
   const EXAMPLES = [
     { on: true, name: 'Bonk redemption', trig: 'twitch:redemption', match: 'Bonk', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] },
@@ -1720,6 +1754,9 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     { on: false, name: 'Twitch sub lights', trig: 'twitch:sub', cooldown: 3, actions: [{ type: 'hue_set', color: '#9146ff', seconds: 10 }] },
     { on: true, name: 'Hype Train!', trig: 'twitch:hypetrain', cooldown: 10, actions: [{ type: 'throw', item: '🚂 🎉', count: 10, how: 'drop' }, { type: 'reaction', name: 'laugh' }] },
     { on: false, name: 'Raid rumble', trig: 'twitch:raid', cooldown: 10, actions: [{ type: 'controller_rumble', strength: 60, seconds: 1 }, { type: 'controller_flash', color: '#9146ff', seconds: 4 }] },
+    { on: false, name: 'Alien hands redemption', trig: 'twitch:redemption', match: 'Alien hands', cooldown: 0, actions: [{ type: 'look', what: 'skin', to: 'alien green', seconds: 60 }] },
+    { on: false, name: 'Swap my controller redemption', trig: 'twitch:redemption', match: 'Swap my controller', cooldown: 0, actions: [{ type: 'look', what: 'controller', to: 'random', seconds: 120 }] },
+    { on: false, name: 'Huge controller for a big tip', trig: 'streamlabs:tip', min: 10, cooldown: 0, actions: [{ type: 'look', what: 'size', to: 'huge', seconds: 60 }] },
     { on: true, name: 'CS2: three kills', trig: 'cs2:kill', min: 3, cooldown: 5, actions: [{ type: 'reaction', name: 'laugh' }] },
     { on: true, name: 'CS2: died', trig: 'cs2:death', cooldown: 5, actions: [{ type: 'reaction', name: 'shake' }] },
     { on: true, name: 'Discord bonk', trig: 'discord:command', match: '!bonk', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] },
@@ -1733,7 +1770,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   async function fire(rule, ev) {
     lastRun.set(rule, performance.now());
     for (const a of rule.actions) {
-      const act = Object.assign({}, a); for (const k of ['text', 'item', 'count']) if (act[k]) act[k] = fill(act[k], ev);
+      const act = Object.assign({}, a); for (const k of ['text', 'item', 'count', 'to']) if (act[k]) act[k] = fill(act[k], ev);
       if (act.type === 'throw' && /\{emotes\}/.test(act.item)) { act.emotes = ev.emotes; act.item = act.item.replace(/\{emotes\}/g, ''); }
       const r = await runAction(act);
       log(`  ${rule.name || 'rule'}: ${r.ok ? (r.message || act.type) : 'failed: ' + r.error}`);
@@ -1772,6 +1809,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     if (type === 'motion') return motionNames();
     if (type === 'frame') return FRAMES;
     if (type === 'how') return ['throw', 'drop'];
+    if (type === 'what') return Object.keys(LOOKS);
     if (type === 'hold') return ['on', 'off', 'toggle'];
     if (type === 'background') return BACKGROUNDS;
     if (type === 'id') return model ? model.ids : [];
@@ -1794,6 +1832,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
       const ch = nameChoices(fld === 'name' ? a.type : fld === 'mode' ? 'background' : fld);
       if (fld === 'back') h += `<label>for</label><input data-k="seconds" data-j="${j}" size="4" placeholder="stay" title="Seconds until the lights go back to how they were. Empty: they stay." value="${esc(a.seconds)}"><label>s</label>`;
       else if (fld === 'color') h += `<input type="color" data-k="color" data-j="${j}" value="${/^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#ff0000'}">`;
+      else if (fld === 'to') h += `<label>to</label><input data-k="to" data-j="${j}" list="look_${a.what}" size="12" placeholder="random" title="Pick one, or {input} for what the viewer typed" value="${esc(a.to)}">`;
       else if (fld === 'pad') h += padSelect(a.pad, j);
       else if (ch) h += `<select data-k="${key}" data-j="${j}">${optList(ch, a[key])}</select>`;
       else if (fld === 'snapshot') h += `<label><input type="checkbox" data-k="snapshot" data-j="${j}" ${a.snapshot ? 'checked' : ''}> with picture</label>`;
@@ -1802,7 +1841,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     return `<div class="act">→ ${h}<button data-del="${j}" title="Remove this action">✕</button></div>`;
   }
   function draw() {
-    const box = $('#rules'); box.innerHTML = '';
+    const box = $('#rules'); box.innerHTML = Object.entries(LOOKS).map(([k, l]) => `<datalist id="look_${k}">${[...l.choices, 'random', '{input}', 'normal'].map((c) => `<option value="${c}">`).join('')}</datalist>`).join('');
     rules.forEach((r, i) => {
       const d = document.createElement('div'); d.className = 'rule' + (r.on ? '' : ' off');
       const hint = (KINDS[r.trig] || ['', ''])[1];
@@ -1818,10 +1857,11 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
         const k = el.dataset.k, v = el.type === 'checkbox' ? el.checked : el.value;
         if (el.dataset.j !== undefined) {
           const a = r.actions[+el.dataset.j];
-          if (k === 'type') { r.actions[+el.dataset.j] = { type: v }; const ch = nameChoices(v === 'background' ? 'background' : v); if (ch && ch.length) r.actions[+el.dataset.j][v === 'background' ? 'mode' : v === 'param' ? 'id' : 'name'] = ch[0]; if (v === 'param') r.actions[+el.dataset.j].id = (nameChoices('id') || [''])[0]; if (v === 'lighting') r.actions[+el.dataset.j].preset = nameChoices('preset')[0]; if (v === 'hue_flash' || v === 'hue_set') Object.assign(r.actions[+el.dataset.j], { light: 'All lights', color: '#ff0000', seconds: v === 'hue_flash' ? 3 : 10 }); if (v === 'controller') r.actions[+el.dataset.j].mode = 'on'; if (v === 'controller_rumble') Object.assign(r.actions[+el.dataset.j], { strength: 60, seconds: 1 }); if (v === 'controller_flash') Object.assign(r.actions[+el.dataset.j], { color: '#ff0000', seconds: 3 }); if (v === 'hue_scene') r.actions[+el.dataset.j].scene = (nameChoices('scene') || [''])[0]; }
+          if (k === 'type') { r.actions[+el.dataset.j] = { type: v }; const ch = nameChoices(v === 'background' ? 'background' : v); if (ch && ch.length) r.actions[+el.dataset.j][v === 'background' ? 'mode' : v === 'param' ? 'id' : 'name'] = ch[0]; if (v === 'param') r.actions[+el.dataset.j].id = (nameChoices('id') || [''])[0]; if (v === 'lighting') r.actions[+el.dataset.j].preset = nameChoices('preset')[0]; if (v === 'hue_flash' || v === 'hue_set') Object.assign(r.actions[+el.dataset.j], { light: 'All lights', color: '#ff0000', seconds: v === 'hue_flash' ? 3 : 10 }); if (v === 'controller') r.actions[+el.dataset.j].mode = 'on'; if (v === 'look') Object.assign(r.actions[+el.dataset.j], { what: 'controller', to: 'random', seconds: 60 }); if (v === 'controller_rumble') Object.assign(r.actions[+el.dataset.j], { strength: 60, seconds: 1 }); if (v === 'controller_flash') Object.assign(r.actions[+el.dataset.j], { color: '#ff0000', seconds: 3 }); if (v === 'hue_scene') r.actions[+el.dataset.j].scene = (nameChoices('scene') || [''])[0]; }
+          else if (k === 'what') Object.assign(a, { what: v, to: 'random' });
           else a[k] = ['seconds', 'value', 'brightness', 'strength'].includes(k) ? (v === '' ? undefined : +v) : v;
         } else r[k] = ['cooldown', 'min'].includes(k) ? (v === '' ? undefined : +v) : v;
-        saveRules(); if (['trig', 'type', 'on'].includes(k)) draw();
+        saveRules(); if (['trig', 'type', 'on', 'what'].includes(k)) draw();
       });
       d.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { r.actions.splice(+b.dataset.del, 1); saveRules(); draw(); });
       d.querySelector('[data-addact]').onclick = () => { r.actions.push({ type: 'reaction', name: 'nod' }); saveRules(); draw(); };

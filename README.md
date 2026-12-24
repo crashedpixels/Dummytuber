@@ -66,14 +66,28 @@ These are rule triggers too. If you signed in to Twitch before they were added, 
 In a rule's text, `{input}` is the goal's description, the poll's or prediction's title, or the winning answer when it ends. Twitch doesn't say when an ad break is over, so **Twitch ads end** goes by its announced length.
 
 ## A controller in the avatar's hands
-With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Stream integrations > Avatar holds a controller that moves with yours**. It moves with the sticks, buttons and triggers of your real PlayStation controller, in the window and in OBS. The controller is tipped toward the viewer, so the face buttons, D-pad, sticks, touchpad, shoulder buttons and triggers all show. They're upside down, with left and right swapped, as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press. The index fingers (shoulder buttons) and middle fingers (triggers) are whole. They rest just off their buttons and close onto them in three frames: idle, pressing and holding. The thumbs also reach over to Share and Options. The thumbs swing from their base, and their tips always point toward the middle of the controller. The other two fingers stay around the grip. A rule can show or hide it with **Avatar holds controller**.
+With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Stream integrations > Avatar holds a controller that moves with yours**. It moves with the sticks, buttons and triggers of your real controller, in the window and in OBS. The controller is tipped toward the viewer, so the face buttons, D-pad, sticks, touchpad, shoulder buttons and triggers all show. They're upside down, with left and right swapped, as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press. The index fingers (shoulder buttons) and middle fingers (triggers) are whole. They rest just off their buttons and close onto them in three frames: idle, pressing and holding. The thumbs also reach over to Share and Options. The thumbs swing from their base, and their tips always point toward the middle of the controller. The other two fingers stay around the grip. A rule can show or hide it with **Avatar holds controller**.
 
 - **Hands:** a robot's, in CrashDummyVillain's style, or a human's. **Match the model** gives CrashDummyVillain robot hands and other models human ones.
-- **Controller:** a PlayStation 4, PlayStation 5, Xbox or Switch Pro one, each with its own buttons and thumb positions. **Match mine** shows the PlayStation controller you're using (for a PlayStation 5 one it needs DummyPSC 0.6.0 or newer). The movements always come from your PlayStation controller.
+- **Controller:** a PlayStation 4, PlayStation 5, Xbox or Switch Pro one, each with its own buttons and thumb positions. **Match mine** shows the one you're using: a PlayStation 5 one needs DummyPSC 0.6.0, and Xbox and Switch Pro ones the version after that.
 - **Skin:** the color of the human hands and arms. Press one of the four skin tones, or pick any other color in the box beside them, for an alien say.
 - **Size** makes the controller and hands bigger or smaller.
 
 It works with any model. CrashDummyVillain's own forearms bend at the elbow to reach the controller. A 2D model of yours gets the same if its forearms and hands are art meshes called `forearm_L`, `forearm_R`, `hand_L` and `hand_R`, and its arms hang down when it's at rest. Other models get a separate pair of arms in front.
+
+### Let viewers change the look
+A rule with **Change the look** changes something for a number of seconds, then puts your own setting back. Leave the seconds empty to keep it until **Look: back to normal** or a restart.
+
+| What | To |
+|---|---|
+| controller | PlayStation 4, PlayStation 5, Xbox, Switch |
+| hands | robot, human |
+| skin | alien green, alien blue, purple, grey, a skin tone, any color name or `#rrggbb`. Robot hands become human ones meanwhile |
+| size | tiny, big, huge, or 40 to 250 percent |
+
+`random` picks another one each time, and `{input}` uses what the viewer typed with a channel-point redemption or a tip. If that isn't something it knows, nothing changes. Different looks add up, and a new one of the same kind starts the time again. **Restore examples** includes three, switched off, but it replaces all your rules. They show on the controller the avatar holds, so it has to be holding one. DummyDeck pads can do the same.
+
+For developers: every look is one entry in `LOOKS` in `app/index.html`.
 
 Rules can also use **Controller: rumble** and **Controller: flash light**. DummyPSC puts your lightbar color back afterwards. If rumble is switched off there, it stays off.
 
