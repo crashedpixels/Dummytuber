@@ -1488,6 +1488,22 @@ const heldPad = (() => {
     const x = n.x * w, y = n.y * h, d = n.d * h;
     return { x, y, k: d * 0.44 / 200, elbows: [[x - d * 0.62, y + d * 0.55], [x + d * 0.62, y + d * 0.55]], own: false };
   }
+  // Drawing the hands takes a while, so the finished picture is kept and only drawn again when an input or the arms changed.
+  // It's made for a slightly larger size, in steps, so breathing doesn't need a new one.
+  const kept = document.createElement('canvas'), kg = kept.getContext('2d'); let keptKey = '';
+  function picture(p, kind, elbows, scale) {
+    const step = (v, n) => Math.round(v * n) / n, s = { buttons: input.buttons }, size = Math.ceil(scale * 8) / 8;
+    for (const k of ['lx', 'ly', 'rx', 'ry', 'l2', 'r2']) s[k] = step(input[k], 12);
+    for (const n of [-1, 1]) if (elbows.own) elbows[n] = [n * 256, 72]; else elbows[n] = elbows[n].map((v) => step(v, 0.2));
+    const left = Math.min(-165, elbows[-1][0] - 45), right = Math.max(165, elbows[1][0] + 45), top = -92, low = elbows.own ? 95 : Math.max(95, elbows[-1][1] + 45, elbows[1][1] + 45);
+    const thumbs = [press.thumb1, press['thumb-1']].map((t) => t && t.map((v) => step(v, 2)));
+    const key = JSON.stringify([kind, look.skin, size, s, elbows, step(press.l1, 12), step(press.r1, 12), thumbs]);
+    if (key !== keptKey) {
+      keptKey = key; kept.width = Math.ceil((right - left) * size); kept.height = Math.ceil((low - top) * size);
+      kg.setTransform(size, 0, 0, size, -left * size, -top * size); drawHeldPad(kg, s, press, skin, elbows);
+    }
+    g.drawImage(kept, left, top, kept.width / size, kept.height / size);
+  }
   function draw(dt) {
     if (!on || !model || document.body.classList.contains('editing')) { wrists = null; if (c.style.display !== 'none') c.style.display = 'none'; return; }
     c.style.display = 'block';
@@ -1496,6 +1512,7 @@ const heldPad = (() => {
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const p = place(w, h); p.k *= look.size / 100;
+    if (!(p.k > 0.01)) { wrists = null; return; }      // the model isn't laid out yet
     for (const b of ['l1', 'r1']) press[b] = ease(press[b], s.buttons.includes(b) ? 1 : 0, dt, 40);
     press.fast = 1 - Math.exp(-28 * dt);
     bob = ease(bob, (s.l2 + s.r2) * 1.5 + s.buttons.length * 1.2, dt);
@@ -1507,7 +1524,7 @@ const heldPad = (() => {
     const local = ([ex, ey]) => { const dx = (ex - x) / p.k, dy = (ey - y) / p.k; return [dx * co + dy * si, dy * co - dx * si]; };
     const kind = look.hands === 'auto' ? (p.own ? 'robot' : 'human') : look.hands;
     if (!skin || skin.of !== kind + look.skin) skin = { ...skinOf(kind, look.skin), of: kind + look.skin };
-    drawHeldPad(g, s, press, skin, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) });
+    picture(p, kind, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) }, p.k * dpr);
     g.restore();
   }
   return { draw, bend, isOn: () => on, state: () => ({ on, input, look }), dress(l) { look = { ...look, ...l }; },
