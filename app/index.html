@@ -238,7 +238,7 @@
       <div class="ed-sec">PlayStation controller, through DummyPSC</div>
       <div class="row"><label><input type="checkbox" id="padOn"> Avatar holds a controller that moves with yours</label></div>
       <div class="row" id="padLook"><label>Hands <select id="padHands"><option value="auto">Match the model</option><option value="robot">Robot</option><option value="human">Human</option></select></label>
-        <label>Controller <select id="padKind"><option value="auto">Match mine</option><option value="ps4">PlayStation 4</option><option value="ps5">PlayStation 5</option><option value="xbox">Xbox</option><option value="switch">Switch Pro</option></select></label>
+        <label>Controller <select id="padKind"><option value="auto">Match mine</option><option value="ps4">PlayStation 4</option><option value="ps5">PlayStation 5</option><option value="xbox">Xbox</option><option value="switch">Switch Pro</option><option value="joycons">Joy-Cons</option></select></label>
         <span id="padTones"><label>Skin</label> <button type="button" data-c="#f1c7a5" title="Light"></button><button type="button" data-c="#d6a077" title="Medium"></button><button type="button" data-c="#a76d45" title="Tan"></button><button type="button" data-c="#6b4028" title="Deep"></button><input type="color" id="padSkin" value="#f1c7a5" title="Any other color"></span><label>Size <input type="range" id="padSize" min="60" max="150" step="5" value="100" style="width:90px"></label></div>
       <div class="hint" id="padSt"></div>
       <div class="ed-sec">Counter-Strike 2 and Dota 2</div>
@@ -1494,16 +1494,16 @@ const heldPad = (() => {
   // Drawing the hands takes a while, so the finished picture is kept and only drawn again when an input or the arms changed.
   // It's made for a slightly larger size, in steps, so breathing doesn't need a new one.
   const kept = document.createElement('canvas'), kg = kept.getContext('2d'); let keptKey = '';
-  function picture(p, kind, elbows, scale, art, padName, pad) {
+  function picture(p, kind, elbows, scale, art, padName, pad, halves) {
     const step = (v, n) => Math.round(v * n) / n, s = { buttons: input.buttons }, size = Math.ceil(scale * 8) / 8;
     for (const k of ['lx', 'ly', 'rx', 'ry']) s[k] = step(input[k], 12);
     for (const n of [-1, 1]) if (elbows.own) elbows[n] = [n * 370, 104]; else elbows[n] = elbows[n].map((v) => step(v, 0.2));
-    const left = elbows.own ? -245 : Math.min(-245, elbows[-1][0] - 60), right = elbows.own ? 245 : Math.max(245, elbows[1][0] + 60), top = -105, low = elbows.own ? 120 : Math.max(120, elbows[-1][1] + 60, elbows[1][1] + 60);
+    const wide = halves ? 300 : 245, left = elbows.own ? -wide : Math.min(-wide, elbows[-1][0] - 60), right = elbows.own ? wide : Math.max(wide, elbows[1][0] + 60), top = halves ? -150 : -105, floor = halves ? 160 : 120, low = elbows.own ? floor : Math.max(floor, elbows[-1][1] + 60, elbows[1][1] + 60);
     const thumbs = [press.thumb1, press['thumb-1']].map((t) => t && t.map((v) => step(v, 2)));
-    const key = JSON.stringify([kind, padName, look.skin, size, s, elbows, press.l1, press.r1, press.l2, press.r2, thumbs]);
+    const key = JSON.stringify([kind, padName, look.skin, size, s, elbows, press.l1, press.r1, press.l2, press.r2, thumbs, halves]);
     if (key !== keptKey) {
       keptKey = key; kept.width = Math.ceil((right - left) * size); kept.height = Math.ceil((low - top) * size);
-      kg.setTransform(size, 0, 0, size, -left * size, -top * size); drawHeldPad(kg, s, press, art, elbows, pad);
+      kg.setTransform(size, 0, 0, size, -left * size, -top * size); drawHeldPad(kg, s, press, art, elbows, pad, halves);
     }
     g.drawImage(kept, left, top, kept.width / size, kept.height / size);
   }
@@ -1525,19 +1525,21 @@ const heldPad = (() => {
     press.fast = 1 - Math.exp(-28 * dt);
     bob = ease(bob, (s.l2 + s.r2) * 1.5 + s.buttons.length * 1.2, dt);
     for (const k in lean) lean[k] = ease(lean[k], k[1] === 'x' ? -s[k] : s[k], dt, 14);
-    const tilt = lean.lx * 0.03 + lean.rx * 0.07, x = p.x + (lean.lx * 7 + lean.rx * 2) * p.k, y = p.y + (bob - lean.ly * 5 - lean.ry * 3) * p.k, co = Math.cos(tilt), si = Math.sin(tilt);
+    if (input.model) mine = input.model.startsWith('dualsense') ? 'ps5' : 'ps4';
+    const padName = PADS[look.pad] ? look.pad : mine, pad = padFor(padName), pair = PADS[padName].split, fine = (v) => Math.round(v * 25) / 25;
+    const halves = pair ? { [-1]: halfAt(-1, fine(lean.rx), fine(lean.ry)), 1: halfAt(1, fine(lean.lx), fine(lean.ly)) } : null;      // each hand moves with its own stick
+    const tilt = pair ? 0 : lean.lx * 0.03 + lean.rx * 0.07, x = p.x + (pair ? 0 : lean.lx * 7 + lean.rx * 2) * p.k, y = p.y + (bob - (pair ? 0 : lean.ly * 5 + lean.ry * 3)) * p.k, co = Math.cos(tilt), si = Math.sin(tilt);
     const world = (lx, ly) => [x + (lx * co - ly * si) * p.k, y + (lx * si + ly * co) * p.k];
     const kind = look.hands === 'auto' ? (p.own ? 'robot' : 'human') : look.hands, art = handsFor(kind);
-    if (input.model) mine = input.model.startsWith('dualsense') ? 'ps5' : 'ps4';
-    const padName = PADS[look.pad] ? look.pad : mine, pad = padFor(padName);
-    wrists = p.own ? { model, middle: p.x, left: world(-WRIST_AT[0], WRIST_AT[1]), right: world(...WRIST_AT) } : null;
+    const wrist = (side) => { const w = [side * WRIST_AT[0], WRIST_AT[1]]; return halves ? onHalf(halves[side], w) : w; };
+    wrists = p.own ? { model, middle: p.x, left: world(...wrist(-1)), right: world(...wrist(1)) } : null;
     if (!art || !pad) return;                // the pictures are still loading
     g.save(); g.translate(x, y); g.rotate(tilt); g.scale(p.k, p.k);
     const local = ([ex, ey]) => { const dx = (ex - x) / p.k, dy = (ey - y) / p.k; return [dx * co + dy * si, dy * co - dx * si]; };
     if (!p.own) p.elbows = [[x - 480 * p.k, y + 190 * p.k], [x + 480 * p.k, y + 190 * p.k]];
     if (press.kind !== kind) { delete press.thumb1; delete press['thumb-1']; press.kind = kind; }      // each kind keeps its thumbs its own way
     if (kind === 'human') tinted(art, /^#[0-9a-f]{6}$/i.test(look.skin) ? look.skin : '#f1c7a5');
-    picture(p, kind, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) }, p.k * dpr, art, padName, pad);
+    picture(p, kind, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) }, p.k * dpr, art, padName, pad, halves);
     g.restore();
   }
   return { draw, bend, isOn: () => on, state: () => ({ on, input, look }), dress(l) { look = { ...look, ...l }; },
@@ -2127,7 +2129,7 @@ $('#bgMode').onchange();
 
 // ------------------------------------------------------------------ rig editor
 import { startEditor } from './rig_editor/editor.js';
-import { drawHeldPad, handsFor, padFor, PADS, tinted, WRIST_AT } from './held_pad.js';
+import { drawHeldPad, halfAt, onHalf, handsFor, padFor, PADS, tinted, WRIST_AT } from './held_pad.js';
 import { VRMModel, LIGHT_PRESETS } from './three/vrm_model.js';
 import { OneEuro, faceGeometry, stabilizeBlink, makeCalib, eyeOpen, mouthOpen, poseToBody, handCurls } from './tracking/accuracy.js';
 const editorCtx = {

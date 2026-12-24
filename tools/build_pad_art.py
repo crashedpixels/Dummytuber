@@ -124,6 +124,14 @@ PADS = {
         sticks={'r': (590, 275), 'l': (837, 313.5)},
         rings={'r': [(591, 301, 47, 21.5, SHADE), (591, 301, 44.5, 19.5, (553, 306)), (590, 297, 33, 13.5, SHADE), (590, 297, 30.5, 11, WELL)],
                'l': [(835.5, 331, 65, 32.5, SHADE), (835.5, 331, 62.5, 30.5, (786, 318)), (836, 337, 47, 20, (800, 326)), (837, 336, 34, 14.5, SHADE), (837, 336, 31.5, 12, WELL)]}),
+    # one for each hand, drawn larger than the others: made smaller around the thumb. split: the hands move on their own
+    'joycons': dict(ink=28, shell=150, colors=dict.fromkeys(SONY, PALE), letters='BAYX', small=.78, arrows=True, grips=460, split=True, place=(.54, 290, 240, 505, 240), head=(26, 19, 19), box=(424, 180, 920, 462),
+        buttons={'triangle': (478, 350, 510, 375), 'circle': (453, 332, 484, 356), 'cross': (484, 314, 514, 339), 'square': (509, 332, 540, 356),
+                 'up': (825, 286, 855, 310), 'down': (822, 253, 851, 276), 'left': (850, 270, 880, 293), 'right': (797, 270, 826, 293),
+                 'touchpad': (801, 232, 824, 250), 'ps': (520, 232, 543, 250), 'options': (515, 371, 538, 393), 'share': (806, 377, 829, 388), **both(r1_l1=(432, 394, 526, 430), r2_l2=(448, 430, 530, 459))},
+        seeds={'r1': [(480, 418), (445, 400)], 'l1': [(864, 418), (899, 400)], 'r2': [(480, 445), (490, 440)], 'l2': [(864, 445), (854, 440)], 'options': [(526, 382)]},
+        sticks={'r': (504.5, 271), 'l': (848.5, 333)},
+        rings={'r': [(505.5, 283.5, 28, 17.5, SHADE), (505.5, 283.5, 25.8, 15, WELL)], 'l': [(847.5, 347.5, 29, 18, SHADE), (847.5, 347.5, 26.8, 15.5, WELL)]}),
 }
 LETTERS = {      # strokes, from -5 to 5 both ways
     'A': [[(-4, 5), (0, -5), (4, 5)], [(-2.4, 1.6), (2.4, 1.6)]], 'X': [[(-4, -5), (4, 5)], [(4, -5), (-4, 5)]], 'Y': [[(-4, -5), (0, 0), (4, -5)], [(0, 0), (0, 5)]],
@@ -133,19 +141,36 @@ LETTERS = {      # strokes, from -5 to 5 both ways
 }
 
 
+def placed(pad, k, x, y, to_x, to_y):
+    """Each half made smaller, with the point x, y of the left one ending up at to_x, to_y."""
+    out = Image.new('RGBA', pad.size); half = pad.width // 2; size = (round(half * k), round(pad.height * k)); at = (round(to_x - x * k), round(to_y - y * k))
+    out.alpha_composite(pad.crop((0, 0, half, pad.height)).resize(size, Image.LANCZOS), at)
+    out.alpha_composite(pad.crop((half, 0, pad.width, pad.height)).resize(size, Image.LANCZOS), (pad.width - at[0] - size[0], at[1]))
+    return out
+
+
+def swap_home(pad):
+    """The square button belongs on the avatar's left Joy-Con and the round one on the right."""
+    square = polygon(pad.size, [(522.5, 233), (542, 233), (540, 249), (520.5, 249)]); disc = mask(pad.size, lambda d, s: d.ellipse(s(801.5, 233, 821.5, 249), fill=255))
+    moved = [ImageOps.mirror(keep(pad, m)) for m in (square, disc)]
+    for box, at in (((518, 230, 545, 252), (512, 241)), ((798, 230, 825, 252), (830, 241))): pad.paste(pad.getpixel(at), box)
+    for m in moved: pad.alpha_composite(m)
+
+
 def controller(name, src, out):
     p = PADS[name]; pad = cut_out(next(src.glob(name + '.*'))); size = pad.size; out = out / name; out.mkdir(exist_ok=True)
     if name == 'switch':                                     # its square button belongs on the other side, the avatar's left
         a, b = pad.crop((608, 324, 650, 350)), pad.crop((694, 324, 736, 350)); pad.paste(b, (608, 324)); pad.paste(a, (694, 324))
+    if 'place' in p: pad = placed(pad, *p['place']); swap_home(pad)
     art = np.asarray(pad).astype(float); lum = art[..., :3].max(-1)
     layer = lambda: (lambda big: (big, ImageDraw.Draw(big)))(Image.new('RGBA', (size[0] * SS, size[1] * SS)))
     ellipse = lambda d, x, y, rx, ry, **k: d.ellipse([(x - rx) * SS, (y - ry) * SS, (x + rx) * SS, (y + ry) * SS], **k)
     middle = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
 
     # the sticks come off, and what they covered is drawn again: the shell from both sides, and the well they stood in
-    x, y = p['sticks']['r']
-    head = lambda x, y, more=0: mask(size, lambda d, s: (d.ellipse(s(x - 31.5 - more, y - 17 - more, x + 31.5 + more, y + 11 + more), fill=255), d.ellipse(s(x - 31.5 - more, y - 11 - more, x + 31.5 + more, y + 18 + more), fill=255)))
-    neck = polygon(size, [(x - 18, y + 12), (x + 18, y + 12), (x + 16, y + 25), (x - 16, y + 25)])
+    x, y = p['sticks']['r']; wide, up, down = p.get('head', (31.5, 17, 18)); k = wide / 31.5
+    head = lambda x, y, more=0: mask(size, lambda d, s: (d.ellipse(s(x - wide - more, y - up - more, x + wide + more, y + down - 7 + more), fill=255), d.ellipse(s(x - wide - more, y - up + 6 - more, x + wide + more, y + down + more), fill=255)))
+    neck = polygon(size, [(x - 18 * k, y + 12), (x + 18 * k, y + 12), (x + 16 * k, y + 25), (x - 16 * k, y + 25)])
     stick = keep(pad, ImageChops.lighter(head(x, y), neck)); at = (int(x) - 40, int(y) - 25, int(x) + 40, int(y) + 27)
     save(stick, out / 'stick.png', at)
     body = pad.copy()
@@ -172,13 +197,15 @@ def controller(name, src, out):
             for line in LETTERS[sign]: d.line([((x - a * k) * SS, (y - lift - b * .68 * k) * SS) for a, b in line], fill=c, width=int(thick * SS), joint='curve')
         for n, button in enumerate(('cross', 'circle', 'square', 'triangle')):
             letters = p.get('letters'); own = p['colors'][button] if letters else p['symbols'][button]
-            draw(letters[n] if letters else button, p['buttons'][button], color or own, 1.25 if letters else 1, 2.3 if letters else 1.9)
+            draw(letters[n] if letters else button, p['buttons'][button], color or own, (1.25 if letters else 1) * p.get('small', 1), 1.9 if 'small' in p or not letters else 2.3)
         if name == 'switch': draw('+', p['buttons']['options'], color or PALE, .9, 2); draw('-', p['buttons']['share'], color or PALE, .9, 2)
+        for button, (a, b) in {'up': (0, 1), 'down': (0, -1), 'left': (1, 0), 'right': (-1, 0)}.items() if 'arrows' in p else ():
+            x, y = middle(p['buttons'][button]); d.polygon([((x + a * q - b * r) * SS, (y - 1.5 + (b * q + a * r) * .7) * SS) for q, r in ((4, 0), (-3, 4.5), (-3, -4.5))], fill=color or PALE)
         if 'badge' in p:
             x, y, r = p['badge']; q = r * .69; ellipse(d, x, y, r, q, fill=INK); r -= 2; q -= 1.7; ellipse(d, x, y, r, q, fill=(*GOLD, 255))
             for a in (0, 180): d.pieslice([(x - r) * SS, (y - q) * SS, (x + r) * SS, (y + q) * SS], a - 90, a, fill=INK)
         return big.resize(size, Image.LANCZOS)
-    body.alpha_composite(symbols()); box = (376, 250, 968, 612); save(body, out / 'pad.png', box)
+    body.alpha_composite(symbols()); box = p.get('box', (376, 250, 968, 612)); save(body, out / 'pad.png', box)
 
     # every button again, lit: what lies inside its ink line
     clear = lambda b: Image.fromarray(np.where((lum > (32 if b in p.get('dark', ()) else p['ink'])) & (lum < (150 if b in p.get('dark', ()) else p.get('shell', 256))), 255, 0).astype('uint8')); lit = np.zeros((size[1], size[0], 4))
@@ -198,8 +225,10 @@ def controller(name, src, out):
     lit = Image.fromarray(lit.astype('uint8'), 'RGBA'); signs = symbols((255, 255, 255)); lit.alpha_composite(signs); save(lit, out / 'lit.png', box)
     a = np.asarray(stick).astype(float); l = a[..., :3].max(-1); w = np.clip((l - 22) / 22, 0, 1)[..., None]; c = np.array(GOLD) * (.45 + .55 * np.clip(l / 85, 0, 1.25))[..., None]
     save(Image.fromarray(np.dstack([a[..., :3] * (1 - w) + c.clip(0, 255) * w, a[..., 3]]).astype('uint8'), 'RGBA'), out / 'stick_lit.png', at)
-    return {'grips': p['grips'], 'stick': at[:2], 'sticks': {k: [round(a - x, 1), round(b - y, 1)] for k, (a, b) in p['sticks'].items()},
-            'buttons': p['buttons'], 'colors': {k: '#%02x%02x%02x' % v for k, v in p['colors'].items()}, 'box': box[:2]}
+    px, py = PADS['ps4']['sticks']['r']      # home: how far each stick is from where the PS4 controller has it, on the left side
+    home = {k: [round((a if k == 'r' else size[0] - a) - px, 1), round(b - py, 1)] for k, (a, b) in p['sticks'].items()}
+    return {'grips': p['grips'], 'home': home, 'stick': at[:2], 'sticks': {k: [round(a - x, 1), round(b - y, 1)] for k, (a, b) in p['sticks'].items()},
+            'buttons': p['buttons'], 'colors': {k: '#%02x%02x%02x' % v for k, v in p['colors'].items()}, 'box': box[:2], 'split': p.get('split', False)}
 
 
 def controllers(src, out):
