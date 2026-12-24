@@ -1506,13 +1506,14 @@ const heldPad = (() => {
   }
   function palm(side, own) {     // behind the grip, with the cuff around the wrist
     const [wx, wy] = [side * WRIST[0], WRIST[1]];
-    limb(wx, wy, 17, side * 106, 20, 25, shade(0, -5, 0, 66, '#4a4d56', '#24262b'));
+    limb(side * 104, 16, 24, side * 108, -36, 13, shade(0, -48, 0, 40, '#4a4d56', '#2b2d33')); limb(wx, wy, 17, side * 106, 20, 25, shade(0, -5, 0, 66, '#3b3d45', '#24262b'));
+    limb(side * 105, 16, 21, side * 108, -34, 10.5, '#34363d', 0);
     const cuff = own ? shade(0, wy - 18, 0, wy + 18, '#ffe06a', GOLD, '#c98f0c') : MID;
     g.save(); g.translate(wx + side * 3, wy + 5); g.rotate(side * 0.5); box(-9, -21, 18, 42, 7); shape(cuff); g.restore();
   }
   function light(hand, s) {      // the thumbs, sticks and buttons are on the far side. A button that's down shines over the edge
     const { side, keys } = hand, key = s.buttons.find((b) => keys[b]); if (!key) return;
-    const x = side * 66 - keys[key][0] * 12, y = -50 + keys[key][1] * 5, f = g.createRadialGradient(x, y, 2, x, y, 34);
+    const x = side * 62 - keys[key][0] * 12, y = -62 + keys[key][1] * 5, f = g.createRadialGradient(x, y, 2, x, y, 34);
     f.addColorStop(0, keys[key][2]); f.addColorStop(1, keys[key][2] + '00'); oval(x, y, 34); g.fillStyle = f; g.fill();
   }
   function outline() {
@@ -1521,7 +1522,10 @@ const heldPad = (() => {
     g.bezierCurveTo(-98, -34, -84, -48, -48, -43); g.closePath();
   }
   function back(s) {             // the side we see
-    for (const { side, bumper } of HANDS) { const y = -51 + press[bumper] * 4; g.beginPath(); g.moveTo(side * 45, y); g.lineTo(side * 80, y + 2); g.quadraticCurveTo(side * 92, y + 5, side * 94, y + 18); g.lineTo(side * 45, y + 14); g.closePath(); shape(press[bumper] > 0.3 ? GOLD : '#c3c8d4'); }
+    for (const { side, bumper } of HANDS) {
+      const y = -63 + press[bumper] * 7; g.beginPath(); g.moveTo(side * 43, y + 2); g.quadraticCurveTo(side * 44, y, side * 50, y); g.lineTo(side * 80, y + 2);
+      g.quadraticCurveTo(side * 96, y + 6, side * 98, y + 26); g.lineTo(side * 43, y + 24); g.closePath(); shape(shade(0, y, 0, y + 24, ...(press[bumper] > 0.3 ? ['#ffe06a', GOLD] : ['#d3d7e0', '#a3a9b7'])));
+    }
     outline(); shape(shade(0, -45, 0, 80, '#ffffff', '#e3e6ee', '#aab0c0'), INK, 4);
     g.save(); outline(); g.clip();
     g.beginPath(); g.moveTo(-54, -50); g.lineTo(54, -50); g.bezierCurveTo(48, -10, 58, 20, 44, 50); g.lineTo(-44, 50); g.bezierCurveTo(-58, 20, -48, -10, -54, -50); g.closePath(); shape(shade(0, -45, 0, 48, '#3a3d46', '#1b1d22'), INK, 2.5);
@@ -1533,16 +1537,15 @@ const heldPad = (() => {
     oval(0, 18, 12); shape(GOLD, INK, 2.5);        // the crash test mark
     for (const a of [0, Math.PI]) { g.beginPath(); g.moveTo(0, 18); g.arc(0, 18, 11, a, a + Math.PI / 2); g.closePath(); g.fillStyle = INK; g.fill(); }
   }
-  function fingers(hand, s) {    // the index finger on the trigger, the others around the grip
-    const { side, trigger, bumper } = hand, t = s[trigger], y = -38 + t * 7, tone = (at) => shade(0, at - 9, 0, at + 9, '#5b5f6a', '#26282e');
-    g.beginPath(); g.moveTo(side * 44, y); g.lineTo(side * 86, y); g.bezierCurveTo(side * 94, y + 8, side * 92, y + 26 - t * 6, side * 80, y + 30 - t * 8);
-    g.bezierCurveTo(side * 64, y + 32 - t * 8, side * 50, y + 26 - t * 6, side * 44, y); g.closePath();
-    shape(t > 0.05 ? shade(0, y, 0, y + 30, '#ffe06a', `rgb(${123 + 123 * t},${129 + 65 * t},${144 - 118 * t})`) : shade(0, y, 0, y + 30, '#a9afbd', '#7b8190'));
-    const tip = [side * 60, press[bumper] > 0.3 ? -44 : y + 13], joint = [side * 100, -24];
-    limb(side * 114, 4, 11, ...joint, 11, tone(-10)); limb(...joint, 10, ...tip, 8, tone(tip[1]));
-    for (const [fy, reach, size] of [[14, 70, 10], [34, 73, 9.5], [53, 77, 8.5]]) {
-      limb(side * 113, fy + 2, size + 1, side * 96, fy, size, tone(fy)); limb(side * 96, fy, size, side * reach, fy + 3, size - 1.5, tone(fy + 2));
-      oval(side * 97, fy, 3.6); shape(LIGHT, INK, 1.5);
+  function fingers(hand, s) {    // index on the shoulder button, middle on the trigger, ring and little finger around the grip
+    const { side, trigger, bumper } = hand, t = s[trigger], b = press[bumper], y = -37 + t * 8, tone = (at) => shade(0, at - 9, 0, at + 9, '#5b5f6a', '#26282e');
+    g.beginPath(); g.moveTo(side * 44, y); g.lineTo(side * 88, y); g.bezierCurveTo(side * 97, y + 8, side * 95, y + 28 - t * 6, side * 82, y + 33 - t * 8);
+    g.bezierCurveTo(side * 64, y + 35 - t * 8, side * 49, y + 28 - t * 6, side * 44, y); g.closePath();
+    shape(shade(0, y, 0, y + 32, ...(t > 0.05 ? ['#ffe06a', `rgb(${123 + 123 * t},${129 + 65 * t},${144 - 118 * t})`] : ['#a9afbd', '#7b8190'])));
+    // how far in it reaches, its height at the knuckle and at the tip, and its size
+    for (const [reach, from, to, size] of [[77, 48, 51, 8.5], [73, 28, 31, 9.5], [63, -10 + t * 3, y + 18, 9.5], [62, -44 + b * 3, -53 + b * 7, 9]]) {
+      limb(side * 113, from + 5, size + 1, side * 97, from, size, tone(from)); limb(side * 97, from, size, side * reach, to, size - 1.5, tone(to));
+      oval(side * 97, from, 3.6); shape(LIGHT, INK, 1.5);
     }
   }
   function draw(dt) {
