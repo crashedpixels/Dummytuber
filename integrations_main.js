@@ -3,9 +3,12 @@
 //    Touch Portal etc. can call to trigger expressions, motions and more. Actions run in the page (renderer).
 //  - Twitch: Device Code sign-in, then EventSub over WebSocket for channel point redemptions, chat commands,
 //    follows, subs, gift subs, bits and raids.
+//  - Streamlabs and StreamElements: tips, and YouTube events through Streamlabs (streamlabs_main.js, streamelements_main.js).
+//  - DummyPSC: the controller in the avatar's hands, rumble and lightbar flashes (psc_main.js).
+//  - Counter-Strike 2 and Dota 2 events (games_main.js).
 //  - Philips Hue: lights that rules can change (hue_main.js).
 //  - Discord: a bot (Gateway WebSocket) that reads "!commands" in your server, and webhooks to post messages / snapshots.
-// Secrets (Twitch and Streamlabs tokens, Hue key, Discord bot token, webhook URL) are stored encrypted with Electron's safeStorage.
+// Secrets (Twitch, Streamlabs and StreamElements tokens, Hue key, Discord bot token, webhook URL) are stored encrypted with Electron's safeStorage.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -13,6 +16,9 @@ const { safeStorage, shell } = require('electron');
 const { createHue } = require('./hue_main');
 const { createEmotes } = require('./emotes_main');
 const { createStreamlabs } = require('./streamlabs_main');
+const { createStreamElements } = require('./streamelements_main');
+const { createPsc } = require('./psc_main');
+const { createGames } = require('./games_main');
 const WS = globalThis.WebSocket || require('ws');
 
 const URLS = {            // overridable for testing
@@ -20,16 +26,18 @@ const URLS = {            // overridable for testing
   twitchApi: process.env.DT_TWITCH_API_URL || 'https://api.twitch.tv',
   twitchEventSub: process.env.DT_TWITCH_EVENTSUB_URL || 'wss://eventsub.wss.twitch.tv/ws',
   streamlabs: process.env.DT_STREAMLABS_URL || 'wss://sockets.streamlabs.com',
+  streamelements: process.env.DT_STREAMELEMENTS_URL || 'wss://astro.streamelements.com',
   discordApi: process.env.DT_DISCORD_API_URL || 'https://discord.com/api/v10',
   discordGateway: process.env.DT_DISCORD_GATEWAY_URL || 'wss://gateway.discord.gg/?v=10&encoding=json',
 };
-const TWITCH_SCOPES = ['channel:read:redemptions', 'moderator:read:followers', 'channel:read:subscriptions', 'bits:read', 'user:read:chat'];
+const TWITCH_SCOPES = ['channel:read:redemptions', 'moderator:read:followers', 'channel:read:subscriptions', 'bits:read', 'user:read:chat',
+  'channel:read:hype_train', 'channel:read:ads', 'channel:read:goals', 'channel:read:polls', 'channel:read:predictions'];
 
 let send = () => {};              // (channel, ...args) -> renderer
 let runInPage = async () => ({ ok: false, error: 'not ready' });
 let store = {};                   // persisted settings (secrets encrypted)
 let STORE_PATH = null;
-const status = { control: 'off', twitch: 'off', streamlabs: 'off', discord: 'off', hue: 'off', emotes: '' };
+const status = { control: 'off', twitch: 'off', streamlabs: 'off', streamelements: 'off', psc: 'off', games: 'off', discord: 'off', hue: 'off', emotes: '' };
 const setStatus = (k, v) => { status[k] = v; send('integ:status', { ...status }); };
 const event = (ev) => send('integ:event', ev);
 const emotes = createEmotes({ setStatus: (v) => setStatus('emotes', v) });
@@ -150,13 +158,41 @@ async function twitchConnect() {
   let v;
   try { v = await jsonFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); }
   catch (e) { if (e.status === 401) { try { await twRefresh(); v = await jsonFetch(URLS.twitchId + '/oauth2/validate', { headers: { Authorization: 'OAuth ' + secret('twitchAccess') } }); } catch (e2) { setStatus('twitch', e2.message); return { ok: false, error: e2.message }; } } else { setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; } }
-  tw.user = { id: v.user_id, login: v.login };
+  tw.user = { id: v.user_id, login: v.login }; tw.scopes = v.scopes || TWITCH_SCOPES;
   emotes.load(v.user_id, async () => {
     const lists = await Promise.all(['/chat/emotes/global', '/chat/emotes?broadcaster_id=' + v.user_id].map((p) => helix('GET', p)));
     return lists.flatMap((l) => l.data || []).map((e) => [e.name, 'twitch/' + e.id]);
   });
   openEventSub(URLS.twitchEventSub);
   return { ok: true, login: v.login };
+}
+const TWITCH_MORE = [       // [name, permission, [[event, version]]]
+  ['Hype Trains', 'channel:read:hype_train', [['channel.hype_train.begin', '2'], ['channel.hype_train.progress', '2'], ['channel.hype_train.end', '2']]],
+  ['ad breaks', 'channel:read:ads', [['channel.ad_break.begin', '1']]],
+  ['goals', 'channel:read:goals', [['channel.goal.end', '1']]],
+  ['polls', 'channel:read:polls', [['channel.poll.begin', '1'], ['channel.poll.end', '1']]],
+  ['predictions', 'channel:read:predictions', [['channel.prediction.begin', '1'], ['channel.prediction.lock', '1'], ['channel.prediction.end', '1']]],
+];
+// These are about the channel, not a viewer: {user} is the channel, {input} the title, or who or what won
+function twitchMore(t, e) {
+  const say = (kind, amount = '', input = '') => event({ src: 'twitch', kind, user: e.broadcaster_user_name || tw.user.login, amount, input });
+  if (t === 'channel.hype_train.begin') { tw.hype = e.level || 1; say('hypetrain', tw.hype); }
+  else if (t === 'channel.hype_train.progress') { if (e.level > (tw.hype || 1)) say('hypelevel', e.level); tw.hype = e.level; }
+  else if (t === 'channel.hype_train.end') { tw.hype = 0; say('hypeend', e.level); }
+  else if (t === 'channel.ad_break.begin') {
+    say('ad', e.duration_seconds);
+    clearTimeout(tw.adTimer); tw.adTimer = setTimeout(() => say('adend', e.duration_seconds), (Number(e.duration_seconds) || 0) * 1000);   // Twitch doesn't tell when it's over
+  }
+  else if (t === 'channel.goal.end') { if (e.is_achieved) say('goal', e.target_amount, e.description || ''); }
+  else if (t === 'channel.poll.begin') say('poll', '', e.title);
+  else if (t === 'channel.poll.end') {
+    if (e.status === 'archived') return;                    // hidden from the channel later on; it ended before
+    const best = Math.max(0, ...(e.choices || []).map((c) => c.votes || 0));
+    say('pollend', best, best ? e.choices.filter((c) => c.votes === best).map((c) => c.title).join(' / ') : 'nobody voted');
+  }
+  else if (t === 'channel.prediction.begin') say('prediction', '', e.title);
+  else if (t === 'channel.prediction.lock') say('predictionlock', '', e.title);
+  else if (t === 'channel.prediction.end') { const won = (e.outcomes || []).find((o) => o.id === e.winning_outcome_id); if (e.status === 'resolved' && won) say('predictionend', won.users || '', won.title); }
 }
 // replacing: the socket Twitch asked us to move away from. Its subscriptions carry over to the new one, so they are not
 // made again, and it stays open until the new one is welcomed so that no events are missed.
@@ -183,12 +219,16 @@ function openEventSub(url, replacing) {
         ['channel.cheer', '1', { broadcaster_user_id: b }],
         ['channel.raid', '1', { to_broadcaster_user_id: b }],
       ];
-      const failed = [];
-      for (const [type, version, condition] of subs) {
-        try { await helix('POST', '/eventsub/subscriptions', { type, version, condition, transport: { method: 'websocket', session_id: sid } }); }
-        catch (e) { failed.push(type.replace('channel.', '') + ' (' + e.message + ')'); }
+      const failed = [], subscribe = (type, version, condition) => helix('POST', '/eventsub/subscriptions', { type, version, condition, transport: { method: 'websocket', session_id: sid } });
+      for (const s of subs) { try { await subscribe(...s); } catch (e) { failed.push(s[0].replace('channel.', '') + ' (' + e.message + ')'); } }
+      // Added later, so an older sign-in doesn't cover them; and Twitch keeps some for Affiliates and Partners
+      const again = [];
+      for (const [name, scope, types] of TWITCH_MORE) {
+        if (!tw.scopes.includes(scope)) { again.push(name); continue; }
+        try { for (const [type, version] of types) await subscribe(type, version, { broadcaster_user_id: b }); } catch (e) { failed.push(name + ' (' + e.message + ')'); }
       }
-      setStatus('twitch', `connected as ${tw.user.login}` + (failed.length ? ` · not available: ${failed.join(', ')}` : ''));
+      if (tw.ws !== ws) return;
+      setStatus('twitch', `connected as ${tw.user.login}` + (failed.length ? ` · not available: ${failed.join(', ')}` : '') + (again.length ? ` · press Sign in once more to add ${again.join(', ')}` : ''));
     } else if (type === 'session_reconnect') {
       openEventSub(j.payload.session.reconnect_url, ws);
     } else if (type === 'notification') {
@@ -201,6 +241,7 @@ function openEventSub(url, replacing) {
       else if (t === 'channel.subscription.gift') event({ src: 'twitch', kind: 'giftsub', user, amount: e.total || 1 });
       else if (t === 'channel.cheer') event({ src: 'twitch', kind: 'cheer', user: e.is_anonymous ? 'Anonymous' : user, amount: e.bits, input: e.message || '' });
       else if (t === 'channel.raid') event({ src: 'twitch', kind: 'raid', user, amount: e.viewers });
+      else twitchMore(t, e);
     }
   };
   ws.onclose = () => {
@@ -219,10 +260,15 @@ async function twitchRewards() {
   try { const r = await helix('GET', '/channel_points/custom_rewards?broadcaster_id=' + tw.user.id); return { ok: true, rewards: (r.data || []).map((x) => x.title) }; }
   catch (e) { return { ok: false, error: e.message }; }
 }
-function twitchStop(signOut) { tw.stop = true; emotes.stop(); if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } } tw.ws = null; if (signOut) { setSecret('twitchAccess', ''); setSecret('twitchRefresh', ''); } setStatus('twitch', 'off'); }
+function twitchStop(signOut) { tw.stop = true; clearTimeout(tw.adTimer); emotes.stop(); if (tw.ws) { try { tw.ws.close(); } catch (e) { /* closed */ } } tw.ws = null; if (signOut) { setSecret('twitchAccess', ''); setSecret('twitchRefresh', ''); } setStatus('twitch', 'off'); }
 
 // ------------------------------------------------------------ Streamlabs
 const streamlabs = createStreamlabs({ url: URLS.streamlabs, token: () => secret('streamlabsToken'), setStatus: (v) => setStatus('streamlabs', v), event });
+
+// ------------------------------------------------------------ StreamElements, DummyPSC, games
+const streamelements = createStreamElements({ url: URLS.streamelements, token: () => secret('streamelementsToken'), setStatus: (v) => setStatus('streamelements', v), event });
+const psc = createPsc({ input: (s) => send('integ:pad', s), setStatus: (v) => setStatus('psc', v) });
+const games = createGames({ event, setStatus: (v) => setStatus('games', v), store: { get: () => ({ token: secret('gamesToken') }), set: (o) => setSecret('gamesToken', o.token) } });
 
 // ------------------------------------------------------------ Philips Hue
 const hue = createHue({ setStatus: (v) => setStatus('hue', v), store: {
@@ -370,7 +416,7 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
     twitchClientId: store.twitchClientId || '', twitchSignedIn: !!secret('twitchAccess'), discordPrefix: store.discordPrefix || '!', discordChannel: store.discordChannel || '',
     discordHasToken: !!secret('discordToken'), discordHasWebhook: !!secret('discordWebhook'), deckPort: store.deckPort || DECK_DEFAULT_PORT,
     deckHasPin: !!secret('deckPin'),
-    streamlabsHasToken: !!secret('streamlabsToken'),
+    streamlabsHasToken: !!secret('streamlabsToken'), streamelementsHasToken: !!secret('streamelementsToken'),
     hueAddress: store.hueAddress || '', huePaired: !!secret('hueKey') }));
   ipcMain.handle('integ:control', async (_e, on, port, token, lan) => {
     if (!on) { stopControl(); return { ok: true }; }
@@ -386,6 +432,12 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   ipcMain.handle('integ:twitchRewards', () => twitchRewards());
   ipcMain.handle('integ:streamlabsConnect', (_e, token) => { if (token) setSecret('streamlabsToken', token); return streamlabs.start(); });
   ipcMain.handle('integ:streamlabsStop', (_e, forget) => { streamlabs.stop(); if (forget) setSecret('streamlabsToken', ''); });
+  ipcMain.handle('integ:streamelementsConnect', (_e, token) => { if (token) setSecret('streamelementsToken', token); return streamelements.start(); });
+  ipcMain.handle('integ:streamelementsStop', (_e, forget) => { streamelements.stop(); if (forget) setSecret('streamelementsToken', ''); });
+  ipcMain.handle('integ:padWatch', (_e, on) => psc.watch(on));
+  ipcMain.handle('integ:padEffect', (_e, what) => psc.effect(what));
+  ipcMain.handle('integ:gamesSetUp', () => games.setUp());
+  ipcMain.handle('integ:gamesRemove', () => games.remove());
   ipcMain.handle('integ:emoteFind', (_e, text) => emotes.find(text));
   ipcMain.handle('integ:huePair', (_e, address) => hue.pair(address));
   ipcMain.handle('integ:hueLoad', () => hue.load());
@@ -413,6 +465,8 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
   startControl(store.controlPort || 18765, secret('controlToken'), !!store.controlAllowLan);
   if (store.twitchAuto && secret('twitchAccess')) twitchConnect();
   if (store.streamlabsAuto) streamlabs.start();
+  if (store.streamelementsAuto) streamelements.start();
+  games.start();
   hue.connect();
   if (store.discordAuto && secret('discordToken')) discordConnect();
   ipcMain.handle('integ:auto', (_e, k, v) => { store[k] = !!v; saveStore(); });

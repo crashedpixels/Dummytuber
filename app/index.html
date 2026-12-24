@@ -61,7 +61,7 @@
   /* rig editor */
   #edRef, #edOverlay { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
   #stage canvas#gl { position: relative; z-index: 1; }
-  #fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; display: none; }
+  #pad, #fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; display: none; }
   #edOverlay { z-index: 2; cursor: default; }
   body.editing #edRef, body.editing #edOverlay { display: block; }
   #edLeft { position: fixed; left: 0; top: 0; bottom: 0; width: 230px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; display: none; z-index: 3; }
@@ -86,7 +86,7 @@
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="edRef"></canvas><canvas id="gl"></canvas><canvas id="gl3d"></canvas><canvas id="fx"></canvas><canvas id="edOverlay"></canvas><div id="edBanner"></div></div>
+<div id="stage"><canvas id="edRef"></canvas><canvas id="gl"></canvas><canvas id="gl3d"></canvas><canvas id="pad"></canvas><canvas id="fx"></canvas><canvas id="edOverlay"></canvas><div id="edBanner"></div></div>
 <div id="edLeft"><div class="ed-sec" style="margin:10px 10px 4px">Parts (front at top)</div><ul id="edLayers"></ul></div>
 <video id="cam" playsinline muted></video>
 <div id="drop">Drop a model folder (the one with the .model3.json) or a .vrm file</div>
@@ -216,7 +216,7 @@
 
   <details id="integDetails">
     <summary>Stream integrations</summary>
-    <div id="integNote" class="hint" style="display:none">Twitch, Streamlabs, Philips Hue, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
+    <div id="integNote" class="hint" style="display:none">Twitch, Streamlabs, StreamElements, DummyPSC, games, Philips Hue, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
     <div id="integNet">
       <div class="ed-sec">Control API</div><div class="hint">Stream Deck, DummyDeck and scripts send actions here.</div>
       <div class="row ig"><label>Port</label><input id="ctlPort" size="6" value="18765"><label>Token</label><input id="ctlToken" size="10" placeholder="optional"><label><input type="checkbox" id="ctlLan"> Allow other devices</label><button id="ctlGo">Restart</button></div>
@@ -229,6 +229,17 @@
       <div class="hint">Super Chats, members and tips. Copy your token in Streamlabs under Settings > API Settings > API Tokens.</div>
       <div class="row ig"><label>Socket API token</label><input id="slToken" type="password" size="12" placeholder="paste token"><button id="slGo">Connect</button><button id="slOut">Forget</button></div>
       <div class="hint" id="slSt"></div>
+      <div class="ed-sec">StreamElements</div>
+      <div class="hint">Tips. Copy your JWT token in StreamElements under your account's Channels. It gives full access to your StreamElements account, so don't show it on stream.</div>
+      <div class="row ig"><label>JWT token</label><input id="seToken" type="password" size="12" placeholder="paste token"><button id="seGo">Connect</button><button id="seOut">Forget</button></div>
+      <div class="hint" id="seSt"></div>
+      <div class="ed-sec">PlayStation controller, through DummyPSC</div>
+      <div class="row"><label><input type="checkbox" id="padOn"> Avatar holds a controller that moves with yours</label></div>
+      <div class="hint" id="padSt"></div>
+      <div class="ed-sec">Counter-Strike 2 and Dota 2</div>
+      <div class="hint">Adds a small file to each game, using Valve's own feature for this. Restart the game afterwards.</div>
+      <div class="row"><button id="gsGo">Set up</button><button id="gsOut">Remove</button></div>
+      <div class="hint" id="gsSt"></div>
       <div class="ed-sec">Philips Hue</div>
       <div class="row ig"><label>Bridge address</label><input id="hueIp" size="14" placeholder="empty: find it"><button id="huePair">Pair</button><button id="hueOut">Forget</button></div>
       <div class="hint" id="hueSt"></div>
@@ -678,7 +689,7 @@ function render(model) {
   const order = [...Array(model.nMesh).keys()].sort((a, b) => (model.meshOrder[a] - model.meshOrder[b]) || (model.rank[a] - model.rank[b]));
   for (const a of order) {
     const op = model.meshOpacity[a];
-    if (op <= 0.001) continue;
+    if (op <= 0.001 || heldPad.hides(a)) continue;
     const g = gpu.meshes[a];
     if (g.masks.length) {
       gl.enable(gl.STENCIL_TEST);
@@ -1303,7 +1314,7 @@ async function runAction(a) {
   switch (type) {
     case '_state': return { ok: true, model: modelJson ? 'CrashDummyVillain' : null, expressions: expressions.map((e) => e.name), active: expressions.filter((e) => e.on).map((e) => e.name),
       reactions: Object.keys(REACTIONS), motions: motionNames(), params: model ? model.ids : [], backgrounds: BACKGROUNDS,
-      rules: window.DT_ruleNames ? window.DT_ruleNames() : [], lighting: model && model.is3D ? Object.keys(LIGHT_PRESETS) : [] };
+      rules: window.DT_ruleNames ? window.DT_ruleNames() : [], controller: heldPad.isOn(), lighting: model && model.is3D ? Object.keys(LIGHT_PRESETS) : [] };
     case 'expression': {
       const mode = String(a.mode || (secs ? 'timed' : 'toggle')).toLowerCase();
       const e = expressions.find((x) => x.name.toLowerCase() === String(a.name).toLowerCase());
@@ -1362,6 +1373,20 @@ async function runAction(a) {
       if (!window.integBridge) return { ok: false, error: 'Discord needs the desktop app' };
       return window.integBridge.discordPost(String(a.text || ''), a.snapshot ? snapshotPng() : null);
     }
+    case 'controller': {
+      const mode = String(a.mode || 'toggle').toLowerCase();
+      if (!['on', 'off', 'toggle'].includes(mode)) return { ok: false, error: 'The controller can be on, off or toggle' };
+      if (!window.integBridge) return { ok: false, error: 'The controller needs the desktop app' };
+      const on = mode === 'toggle' ? !heldPad.isOn() : mode === 'on';
+      $('#padOn').checked = on; $('#padOn').onchange();
+      return { ok: true, message: 'Controller ' + (on ? 'in hand' : 'put away') };
+    }
+    case 'controller_rumble': case 'controller_flash': {
+      if (!window.integBridge) return { ok: false, error: 'DummyPSC needs the desktop app' };
+      const what = { seconds: Math.min(10, secs || (type === 'controller_rumble' ? 0.6 : 3)) };
+      if (type === 'controller_rumble') what.rumble = Math.max(1, Math.min(100, +a.strength || 60)); else what.flash = String(a.color || '#ff0000');
+      return window.integBridge.padEffect(what);
+    }
     case 'hue_flash': case 'hue_set': case 'hue_scene': return window.integBridge ? window.integBridge.hueRun({ ...a, type }) : { ok: false, error: 'Philips Hue needs the desktop app' };
     case 'deck_press': return window.integBridge ? window.integBridge.deckPress(a.pad) : { ok: false, error: 'DummyDeck needs the desktop app' };
     case 'rule': return window.DT_runRule ? window.DT_runRule(a.id ?? a.name) : { ok: false, error: 'No rules' };
@@ -1405,6 +1430,138 @@ function avatarPicture(size) {
   return found ? out.toDataURL('image/png').split(',')[1] : null;
 }
 function snapshotPng() { render(model); return model && model.is3D ? model.snapshot() : canvas.toDataURL('image/png').split(',')[1]; }
+// ------------------------------------------------------------------ the controller the avatar holds. It moves with the real one, as
+// DummyPSC reports it. A 2D model whose forearms are parts of their own swaps them for a pair that reaches the controller.
+const heldPad = (() => {
+  const c = $('#pad'), g = c.getContext('2d');
+  const REST = { lx: 0, ly: 0, rx: 0, ry: 0, l2: 0, r2: 0, buttons: [] };
+  const INK = '#0d0e11', DARK = '#2b2d33', MID = '#44474f', LIGHT = '#6b6f7a';
+  const FACE = { triangle: [0, -1, '#4fd1a5'], circle: [1, 0, '#f0606a'], cross: [0, 1, '#6f9bf0'], square: [-1, 0, '#e58ad0'] };
+  const DPAD = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
+  // Places on the controller, which is 200 wide with its middle at 0, 0
+  const AT = { ls: [-36, 22], rs: [36, 22], dpad: [-66, -14], face: [66, -14] };
+  let on = false, input = REST, arms = null, loose = null, bob = 0;
+  const thumbs = { l: null, r: null }, press = {};
+  const ease = (from, to, dt, rate = 18) => from + (to - from) * (1 - Math.exp(-rate * dt));
+
+  // The model's own forearms: { hidden: Set of meshes, L, R: the forearm meshes }, or false when it has none
+  function ownArms() {
+    if (!model || model.is3D) return false;
+    if (arms && arms.model === model) return arms.found;
+    const ids = model.m['artMeshes.ids'] || [], at = (n) => ids.indexOf(n), L = at('forearm_L'), R = at('forearm_R');
+    const found = L >= 0 && R >= 0 && { L, R, hidden: new Set([L, R, at('hand_L'), at('hand_R')].filter((i) => i >= 0)) };
+    arms = { model, found }; return found;
+  }
+  function elbow(mesh) {         // the middle of the forearm's top edge, in pixels
+    const p = model.meshPts[mesh]; let top = 1e9, low = -1e9, x = 0, y = 0, n = 0;
+    for (let k = 1; k < p.length; k += 2) { top = Math.min(top, p[k]); low = Math.max(low, p[k]); }
+    for (let k = 1; k < p.length; k += 2) if (p[k] <= top + (low - top) * 0.15) { x += p[k - 1]; y += p[k]; n++; }
+    const w = canvas.clientWidth, h = canvas.clientHeight, s = Math.min(w, h) * view.zoom;
+    return [w / 2 + (x / n - view.cx) * s, h / 2 + (y / n + (low - top) * 0.2 - view.cy) * s];
+  }
+  function place(w, h) {         // { x, y, k: size, elbows: [left, right] }
+    const own = ownArms();
+    if (own) {
+      let a = elbow(own.L), b = elbow(own.R); if (a[0] > b[0]) [a, b] = [b, a];
+      const d = b[0] - a[0];
+      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - d * 0.13, k: d * 0.44 / 200, elbows: [a, b], own: true };
+    }
+    if (!loose || loose.model !== model || performance.now() - loose.when > 2000) {      // reading the picture back is slow
+      const src = model.is3D ? model.canvas : canvas, b = src.width && whileBare(avatarBounds);
+      const to = b ? { x: b.headX / src.width, y: Math.min(0.86, (b.y + b.w * 0.8) / src.height), d: Math.min(0.6 * src.height, b.w * 0.8) / src.height } : { x: 0.5, y: 0.8, d: 0.4 };
+      loose = { ...to, model, when: performance.now(), now: loose && loose.model === model ? loose.now : { ...to } };
+    }
+    const n = loose.now; for (const k of ['x', 'y', 'd']) n[k] = ease(n[k], loose[k], 1 / 60, 4);
+    const x = n.x * w, y = n.y * h, d = n.d * h;
+    return { x, y, k: d * 0.44 / 200, elbows: [[x - d * 0.62, y + d * 0.55], [x + d * 0.62, y + d * 0.55]], own: false };
+  }
+  const shape = (fill, line = INK, width = 3) => { g.fillStyle = fill; g.fill(); if (width) { g.strokeStyle = line; g.lineWidth = width; g.stroke(); } };
+  const dot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); };
+  const box = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+  function limb(ax, ay, ar, bx, by, br, fill) {         // a rounded, tapering piece from a to b
+    const t = Math.atan2(by - ay, bx - ax), n = t + Math.PI / 2;
+    g.beginPath(); g.arc(ax, ay, ar, n, n + Math.PI); g.arc(bx, by, br, n + Math.PI, n + Math.PI * 2); g.closePath(); shape(fill);
+  }
+  function forearm(e, side, own) {       // e: the elbow, in the controller's units
+    const wx = side * 104, wy = 46, plate = own ? '#f6c21a' : '#d9dbe2', shade = own ? '#c98f0c' : '#a7abb8';
+    const at = (t) => [e[0] + (wx - e[0]) * t, e[1] + (wy - e[1]) * t];
+    limb(...e, 25, wx, wy, 15, DARK);
+    limb(...at(0.16), 24, ...at(0.72), 17, plate);
+    g.save(); g.lineCap = 'round'; g.strokeStyle = shade; g.lineWidth = 6; g.beginPath(); g.moveTo(at(0.2)[0], at(0.2)[1] + 13); g.lineTo(at(0.68)[0], at(0.68)[1] + 9); g.stroke(); g.restore();
+    dot(...e, 17); shape(MID); dot(...e, 7); shape(LIGHT, INK, 2);
+    limb(...at(0.82), 16, ...at(0.9), 15, MID);
+  }
+  function finger(x, y, side, down) {    // the index finger, over the shoulder buttons
+    limb(side * 108, -14, 10, x + side * 14, y + down * 5, 8.5, DARK);
+    limb(x + side * 14, y + down * 5, 8, x - side * 4, y + 2 + down * 5, 7, MID);
+  }
+  function hand(side, tip) {             // palm beside the grip, and a thumb that reaches to `tip`
+    g.beginPath(); g.moveTo(side * 84, 0); g.bezierCurveTo(side * 116, -14, side * 128, 16, side * 116, 52);
+    g.bezierCurveTo(side * 110, 78, side * 90, 84, side * 82, 70); g.bezierCurveTo(side * 92, 46, side * 92, 22, side * 84, 0); g.closePath(); shape(DARK);
+    for (const [y, r] of [[34, 8], [50, 8], [65, 7]]) limb(side * 106, y, r, side * 85, y + 3, r - 1, MID);
+    const joint = [side * 92, 12], mid = [(joint[0] + tip[0]) / 2 + side * 3, (joint[1] + tip[1]) / 2 + 5];
+    limb(...joint, 12, ...mid, 10, DARK); limb(...mid, 10, ...tip, 8.5, MID);
+    dot(...joint, 5); shape(LIGHT, INK, 2);
+  }
+  function drawPad(s) {
+    const down = (b) => press[b] || 0, lit = (b, color) => (s.buttons.includes(b) ? color : null);
+    for (const [side, t, b] of [[-1, s.l2, 'l1'], [1, s.r2, 'r1']]) {
+      box(side * 66 - 20, -62 + t * 9, 40, 26, 9); shape(t > 0.05 ? `rgb(${68 + 178 * t},${71 + 123 * t},${79 - 53 * t})` : MID);
+      box(side * 66 - 24, -48 + down(b) * 3, 48, 14, 6); shape(lit(b, '#f6c21a') || LIGHT);
+    }
+    // body
+    g.beginPath(); g.moveTo(-48, -43); g.lineTo(48, -43); g.bezierCurveTo(84, -48, 98, -34, 104, 4); g.bezierCurveTo(112, 48, 108, 78, 88, 78);
+    g.bezierCurveTo(68, 78, 64, 46, 46, 44); g.lineTo(-46, 44); g.bezierCurveTo(-64, 46, -68, 78, -88, 78); g.bezierCurveTo(-108, 78, -112, 48, -104, 4);
+    g.bezierCurveTo(-98, -34, -84, -48, -48, -43); g.closePath(); shape('#e9ebf0', INK, 4);
+    g.beginPath(); g.moveTo(-34, 6); g.lineTo(34, 6); g.bezierCurveTo(58, 2, 64, 22, 52, 42); g.lineTo(-52, 42); g.bezierCurveTo(-64, 22, -58, 2, -34, 6); g.closePath(); shape('#1b1d22', INK, 2);
+    box(-34, -38, 68, 38, 7); shape(lit('touchpad', '#bcd3ff') || '#f7f8fb', '#9aa0ae', 2);
+    for (const [x, b] of [[-43, 'share'], [43, 'options']]) { box(x - 3, -36, 6, 13, 3); shape(lit(b, '#f6c21a') || LIGHT, INK, 1.5); }
+    dot(0, 18, 7); shape(lit('ps', '#6f9bf0') || MID, INK, 2);
+    box(-6, 30, 12, 5, 2.5); shape(lit('mute', '#ff9f43') || MID, INK, 1.5);
+    const cross = (r, w) => { const [x, y] = AT.dpad; g.beginPath(); for (const [i, [px, py]] of [[-w, -r], [w, -r], [w, -w], [r, -w], [r, w], [w, w], [w, r], [-w, r], [-w, w], [-r, w], [-r, -w], [-w, -w]].entries()) g[i ? 'lineTo' : 'moveTo'](x + px, y + py); g.closePath(); };
+    cross(20, 7); g.lineJoin = 'round'; shape(MID, INK, 2.5);
+    for (const [b, [x, y]] of Object.entries(DPAD)) if (s.buttons.includes(b)) { dot(AT.dpad[0] + x * 13, AT.dpad[1] + y * 13, 5.5); shape('#f6c21a', INK, 1.5); }
+    for (const [b, [x, y, color]] of Object.entries(FACE)) {
+      const bx = AT.face[0] + x * 15, by = AT.face[1] + y * 15; dot(bx, by, 7.5); shape(lit(b, color) || '#f7f8fb', INK, 2);
+      g.strokeStyle = s.buttons.includes(b) ? '#fff' : color; g.lineWidth = 2; g.beginPath();
+      if (b === 'circle') g.arc(bx, by, 3.2, 0, Math.PI * 2); else if (b === 'square') g.rect(bx - 2.8, by - 2.8, 5.6, 5.6);
+      else if (b === 'triangle') { g.moveTo(bx, by - 3.8); g.lineTo(bx + 3.4, by + 2.4); g.lineTo(bx - 3.4, by + 2.4); g.closePath(); } else { g.moveTo(bx - 2.8, by - 2.8); g.lineTo(bx + 2.8, by + 2.8); g.moveTo(bx + 2.8, by - 2.8); g.lineTo(bx - 2.8, by + 2.8); }
+      g.stroke();
+    }
+    for (const [at, x, y, b] of [[AT.ls, s.lx, s.ly, 'l3'], [AT.rs, s.rx, s.ry, 'r3']]) {
+      dot(...at, 17); shape('#121317', INK, 2); dot(at[0] + x * 8, at[1] + y * 8, 12.5); shape(lit(b, '#f6c21a') || MID, INK, 2.5); dot(at[0] + x * 8, at[1] + y * 8, 8); shape(DARK, INK, 1);
+    }
+  }
+  function thumb(which, s, dt) {         // on the button that's down, or else on the stick
+    const names = which === 'l' ? DPAD : FACE, base = which === 'l' ? AT.dpad : AT.face, stick = which === 'l' ? [AT.ls, s.lx, s.ly] : [AT.rs, s.rx, s.ry];
+    const b = s.buttons.find((x) => names[x]);
+    const to = b ? [base[0] + names[b][0] * 14, base[1] + names[b][1] * 14 + 3] : [stick[0][0] + stick[1] * 8, stick[0][1] + stick[2] * 8 + 2];
+    const t = thumbs[which] || (thumbs[which] = [...to]); t[0] = ease(t[0], to[0], dt, 28); t[1] = ease(t[1], to[1], dt, 28);
+    return t;
+  }
+  function draw(dt) {
+    if (!on || !model || document.body.classList.contains('editing')) { if (c.style.display !== 'none') c.style.display = 'none'; return; }
+    c.style.display = 'block';
+    const w = c.clientWidth, h = c.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), s = input;
+    if (!w || !h) return;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const p = place(w, h), known = [...Object.keys(FACE), 'l1', 'r1'];
+    for (const b of known) press[b] = ease(press[b] || 0, s.buttons.includes(b) ? 1 : 0, dt, 40);
+    bob = ease(bob, (s.l2 + s.r2) * 1.5 + known.reduce((n, b) => n + press[b], 0) * 1.2, dt);
+    const tilt = (s.lx + s.rx) * 0.025, x = p.x + (s.lx + s.rx) * p.k * 1.5, y = p.y + bob * p.k;
+    g.save(); g.translate(x, y); g.rotate(tilt); g.scale(p.k, p.k); g.lineJoin = 'round';
+    const local = ([ex, ey]) => { const dx = (ex - x) / p.k, dy = (ey - y) / p.k, co = Math.cos(-tilt), si = Math.sin(-tilt); return [dx * co - dy * si, dx * si + dy * co]; };
+    forearm(local(p.elbows[0]), -1, p.own); forearm(local(p.elbows[1]), 1, p.own);
+    drawPad(s);
+    finger(-66, -44, -1, Math.max(press.l1, s.l2)); finger(66, -44, 1, Math.max(press.r1, s.r2));
+    hand(-1, thumb('l', s, dt)); hand(1, thumb('r', s, dt));
+    g.restore();
+  }
+  return { draw, isOn: () => on, state: () => ({ on, input }),
+    show(v) { on = !!v; }, move(s) { input = s ? { ...REST, ...s } : REST; },
+    hides: (mesh) => on && !bare && ownArms() && ownArms().hidden.has(mesh) };
+})();
 // ------------------------------------------------------------------ throwing things at the avatar. The window decides what flies
 // and passes it on, so the OBS page shows the same throw.
 const THROWABLES = ['🍅', '🥕', '🐟', '🍰', '🧦', '👟', '🎁', '🍕', '🌹', '🦆', '🥚', '🧸'];
@@ -1531,21 +1688,40 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     'twitch:giftsub': ['Twitch gift subs', ''],
     'twitch:cheer': ['Twitch cheer (bits)', ''],
     'twitch:raid': ['Twitch raid', ''],
+    'twitch:hypetrain': ['Twitch Hype Train starts', ''],
+    'twitch:hypelevel': ['Twitch Hype Train level up', ''],
+    'twitch:hypeend': ['Twitch Hype Train ends', ''],
+    'twitch:goal': ['Twitch goal reached', ''],
+    'twitch:ad': ['Twitch ads start', ''],
+    'twitch:adend': ['Twitch ads end', ''],
+    'twitch:poll': ['Twitch poll starts', ''],
+    'twitch:pollend': ['Twitch poll ends', ''],
+    'twitch:prediction': ['Twitch prediction starts', ''],
+    'twitch:predictionlock': ['Twitch prediction closes', ''],
+    'twitch:predictionend': ['Twitch prediction result', ''],
     'youtube:superchat': ['YouTube Super Chat', ''],
     'youtube:member': ['YouTube new member', ''],
     'youtube:giftmember': ['YouTube gifted memberships', ''],
     'youtube:milestone': ['YouTube member milestone', ''],
     'streamlabs:tip': ['Streamlabs tip', ''],
+    'streamelements:tip': ['StreamElements tip', ''],
     'discord:command': ['Discord command', 'Command, e.g. !bonk'],
+    'cs2:kill': ['CS2 kill', ''], 'cs2:death': ['CS2 death', ''], 'cs2:lowhealth': ['CS2 low health', ''], 'cs2:mvp': ['CS2 round MVP', ''],
+    'cs2:bomb_planted': ['CS2 bomb planted', ''], 'cs2:bomb_defused': ['CS2 bomb defused', ''], 'cs2:bomb_exploded': ['CS2 bomb explodes', ''],
+    'cs2:roundwin': ['CS2 round won', ''], 'cs2:roundlose': ['CS2 round lost', ''], 'cs2:matchwin': ['CS2 match won', ''], 'cs2:matchlose': ['CS2 match lost', ''],
+    'dota2:kill': ['Dota 2 kill', ''], 'dota2:death': ['Dota 2 death', ''], 'dota2:lowhealth': ['Dota 2 low health', ''], 'dota2:respawn': ['Dota 2 respawn', ''],
+    'dota2:matchwin': ['Dota 2 match won', ''], 'dota2:matchlose': ['Dota 2 match lost', ''],
   };
+  const GROUPS = { twitch: 'Twitch', youtube: 'YouTube', streamlabs: 'Tips', streamelements: 'Tips', discord: 'Discord', cs2: 'Counter-Strike 2', dota2: 'Dota 2' };
   const AMOUNT = { 'twitch:cheer': 'Min bits', 'twitch:raid': 'Min raiders', 'twitch:giftsub': 'Min gifts', 'twitch:emote': 'Min emotes',
-    'youtube:superchat': 'Min money', 'streamlabs:tip': 'Min money', 'youtube:giftmember': 'Min gifts', 'youtube:milestone': 'Min months' };
+    'youtube:superchat': 'Min money', 'streamlabs:tip': 'Min money', 'streamelements:tip': 'Min money', 'twitch:hypelevel': 'Min level', 'cs2:kill': 'Kills this round', 'dota2:kill': 'Kill streak', 'youtube:giftmember': 'Min gifts', 'youtube:milestone': 'Min months' };
   const ACTS = {   // action type -> fields shown in the editor
     reaction: ['Reaction', 'name'], throw: ['Throw at the avatar', 'item', 'count', 'how'], frame: ['Camera', 'name'], expression: ['Expression', 'name', 'seconds'], clear_expressions: ['Clear expressions'],
     motion: ['Test motion', 'name'], param: ['Set parameter', 'id', 'value', 'seconds'], center: ['Center tracking'],
     background: ['Background', 'mode'], discord_post: ['Post to Discord', 'text', 'snapshot'],
     lighting: ['Lighting (3D)', 'preset'], deck_press: ['Press DummyDeck pad', 'pad'],
     hue_flash: ['Hue lights: flash', 'light', 'color', 'seconds'], hue_set: ['Hue lights: color', 'light', 'color', 'brightness', 'back'], hue_scene: ['Hue scene', 'scene', 'back'],
+    controller_rumble: ['Controller: rumble', 'strength', 'seconds'], controller_flash: ['Controller: flash light', 'color', 'seconds'], controller: ['Avatar holds controller', 'hold'],
   };
   const EXAMPLES = [
     { on: true, name: 'Bonk redemption', trig: 'twitch:redemption', match: 'Bonk', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] },
@@ -1559,6 +1735,10 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     { on: true, name: 'New YouTube member', trig: 'youtube:member', cooldown: 3, actions: [{ type: 'reaction', name: 'wave' }] },
     { on: false, name: 'Super Chat lights', trig: 'youtube:superchat', cooldown: 3, actions: [{ type: 'hue_flash', color: '#ff0033', seconds: 4 }] },
     { on: false, name: 'Twitch sub lights', trig: 'twitch:sub', cooldown: 3, actions: [{ type: 'hue_set', color: '#9146ff', seconds: 10 }] },
+    { on: true, name: 'Hype Train!', trig: 'twitch:hypetrain', cooldown: 10, actions: [{ type: 'throw', item: '🚂 🎉', count: 10, how: 'drop' }, { type: 'reaction', name: 'laugh' }] },
+    { on: false, name: 'Raid rumble', trig: 'twitch:raid', cooldown: 10, actions: [{ type: 'controller_rumble', strength: 60, seconds: 1 }, { type: 'controller_flash', color: '#9146ff', seconds: 4 }] },
+    { on: true, name: 'CS2: three kills', trig: 'cs2:kill', min: 3, cooldown: 5, actions: [{ type: 'reaction', name: 'laugh' }] },
+    { on: true, name: 'CS2: died', trig: 'cs2:death', cooldown: 5, actions: [{ type: 'reaction', name: 'shake' }] },
     { on: true, name: 'Discord bonk', trig: 'discord:command', match: '!bonk', cooldown: 5, actions: [{ type: 'reaction', name: 'bonk' }] },
     { on: false, name: 'Raid shout-out on Discord', trig: 'twitch:raid', cooldown: 60, actions: [{ type: 'discord_post', text: '{user} just raided with {amount} viewers!', snapshot: true }] },
   ];
@@ -1609,6 +1789,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     if (type === 'motion') return motionNames();
     if (type === 'frame') return FRAMES;
     if (type === 'how') return ['throw', 'drop'];
+    if (type === 'hold') return ['on', 'off', 'toggle'];
     if (type === 'background') return BACKGROUNDS;
     if (type === 'id') return model ? model.ids : [];
     if (type === 'light') return ['All lights', ...hueHas.lights.filter((l) => l !== 'All lights')];
@@ -1626,14 +1807,14 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     const f = ACTS[a.type] || ['?'];
     let h = `<select data-k="type" data-j="${j}">${Object.entries(ACTS).map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>`;
     for (const fld of f.slice(1)) {
-      const key = fld === 'mode' ? 'mode' : fld;
+      const key = fld === 'hold' ? 'mode' : fld;
       const ch = nameChoices(fld === 'name' ? a.type : fld === 'mode' ? 'background' : fld);
       if (fld === 'back') h += `<label>for</label><input data-k="seconds" data-j="${j}" size="4" placeholder="stay" title="Seconds until the lights go back to how they were. Empty: they stay." value="${esc(a.seconds)}"><label>s</label>`;
       else if (fld === 'color') h += `<input type="color" data-k="color" data-j="${j}" value="${/^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#ff0000'}">`;
       else if (fld === 'pad') h += padSelect(a.pad, j);
       else if (ch) h += `<select data-k="${key}" data-j="${j}">${optList(ch, a[key])}</select>`;
       else if (fld === 'snapshot') h += `<label><input type="checkbox" data-k="snapshot" data-j="${j}" ${a.snapshot ? 'checked' : ''}> with picture</label>`;
-      else h += `<input data-k="${key}" data-j="${j}" size="${fld === 'text' || fld === 'item' ? 22 : 4}" placeholder="${{ seconds: 'secs', item: 'emoji, emote, {emotes}...', count: 'how many', brightness: '%' }[fld] || fld}" value="${esc(a[key])}">`;
+      else h += `<input data-k="${key}" data-j="${j}" size="${fld === 'text' || fld === 'item' ? 22 : 4}" placeholder="${{ seconds: 'secs', item: 'emoji, emote, {emotes}...', count: 'how many', brightness: '%', strength: '1-100' }[fld] || fld}" value="${esc(a[key])}">`;
     }
     return `<div class="act">→ ${h}<button data-del="${j}" title="Remove this action">✕</button></div>`;
   }
@@ -1644,7 +1825,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
       const hint = (KINDS[r.trig] || ['', ''])[1];
       d.innerHTML = `<div class="row" style="margin:0"><input type="checkbox" data-k="on" ${r.on ? 'checked' : ''}>
         <input data-k="name" size="14" value="${esc(r.name)}">
-        <select data-k="trig">${KINDS[r.trig] ? '' : '<option selected disabled>No longer available</option>'}${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === r.trig ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+        <select data-k="trig">${KINDS[r.trig] ? '' : '<option selected disabled>No longer available</option>'}${[...new Set(Object.values(GROUPS))].map((n) => `<optgroup label="${n}">${Object.entries(KINDS).filter(([k]) => GROUPS[k.split(':')[0]] === n).map(([k, v]) => `<option value="${k}" ${k === r.trig ? 'selected' : ''}>${v[0]}</option>`).join('')}</optgroup>`).join('')}</select>
         ${hint ? `<input data-k="match" size="11" placeholder="${hint}" value="${esc(r.match)}">` : ''}
         ${AMOUNT[r.trig] ? `<input data-k="min" size="4" placeholder="${AMOUNT[r.trig]}" value="${esc(r.min)}">` : ''}
         <label>cooldown</label><input data-k="cooldown" size="2" value="${esc(r.cooldown || 0)}">s
@@ -1654,8 +1835,8 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
         const k = el.dataset.k, v = el.type === 'checkbox' ? el.checked : el.value;
         if (el.dataset.j !== undefined) {
           const a = r.actions[+el.dataset.j];
-          if (k === 'type') { r.actions[+el.dataset.j] = { type: v }; const ch = nameChoices(v === 'background' ? 'background' : v); if (ch && ch.length) r.actions[+el.dataset.j][v === 'background' ? 'mode' : v === 'param' ? 'id' : 'name'] = ch[0]; if (v === 'param') r.actions[+el.dataset.j].id = (nameChoices('id') || [''])[0]; if (v === 'lighting') r.actions[+el.dataset.j].preset = nameChoices('preset')[0]; if (v === 'hue_flash' || v === 'hue_set') Object.assign(r.actions[+el.dataset.j], { light: 'All lights', color: '#ff0000', seconds: v === 'hue_flash' ? 3 : 10 }); if (v === 'hue_scene') r.actions[+el.dataset.j].scene = (nameChoices('scene') || [''])[0]; }
-          else a[k] = ['seconds', 'value', 'brightness'].includes(k) ? (v === '' ? undefined : +v) : v;
+          if (k === 'type') { r.actions[+el.dataset.j] = { type: v }; const ch = nameChoices(v === 'background' ? 'background' : v); if (ch && ch.length) r.actions[+el.dataset.j][v === 'background' ? 'mode' : v === 'param' ? 'id' : 'name'] = ch[0]; if (v === 'param') r.actions[+el.dataset.j].id = (nameChoices('id') || [''])[0]; if (v === 'lighting') r.actions[+el.dataset.j].preset = nameChoices('preset')[0]; if (v === 'hue_flash' || v === 'hue_set') Object.assign(r.actions[+el.dataset.j], { light: 'All lights', color: '#ff0000', seconds: v === 'hue_flash' ? 3 : 10 }); if (v === 'controller') r.actions[+el.dataset.j].mode = 'on'; if (v === 'controller_rumble') Object.assign(r.actions[+el.dataset.j], { strength: 60, seconds: 1 }); if (v === 'controller_flash') Object.assign(r.actions[+el.dataset.j], { color: '#ff0000', seconds: 3 }); if (v === 'hue_scene') r.actions[+el.dataset.j].scene = (nameChoices('scene') || [''])[0]; }
+          else a[k] = ['seconds', 'value', 'brightness', 'strength'].includes(k) ? (v === '' ? undefined : +v) : v;
         } else r[k] = ['cooldown', 'min'].includes(k) ? (v === '' ? undefined : +v) : v;
         saveRules(); if (['trig', 'type', 'on'].includes(k)) draw();
       });
@@ -1686,6 +1867,10 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     $('#emSt').textContent = st.emotes;
     $('#slSt').textContent = 'Streamlabs: ' + st.streamlabs;
     $('#slGo').textContent = /^(connect|disconnected)/.test(st.streamlabs) ? 'Stop' : 'Connect';
+    $('#seSt').textContent = 'StreamElements: ' + st.streamelements;
+    $('#seGo').textContent = /^(connect|disconnected|reconnecting)/.test(st.streamelements) ? 'Stop' : 'Connect';
+    $('#padSt').textContent = st.psc === 'off' ? '' : 'DummyPSC: ' + st.psc;
+    $('#gsSt').textContent = 'Games: ' + st.games;
     $('#hueSt').textContent = 'Hue: ' + st.hue;
     if (st.hue === 'connected' && hueSeen !== st.hue) B.hueLoad().then((r) => { if (r.ok) { hueHas = r; draw(); } });
     hueSeen = st.hue;
@@ -1695,6 +1880,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   B.onStatus(showStatus);
   B.onTwitchCode((c) => { $('#twSt').textContent = `Twitch: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
   B.get().then((g) => {
+    if (g.streamelementsHasToken) $('#seToken').placeholder = '(saved)';
     if (g.streamlabsHasToken) $('#slToken').placeholder = '(saved)';
     $('#hueIp').value = g.hueAddress;
     $('#ctlPort').value = g.controlPort; $('#ctlToken').value = g.controlToken || ''; $('#ctlLan').checked = g.controlAllowLan;
@@ -1719,6 +1905,19 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     $('#slToken').value = ''; if (r.ok) { B.auto('streamlabsAuto', true); $('#slToken').placeholder = '(saved)'; }
   };
   $('#slOut').onclick = () => { B.streamlabsStop(true); B.auto('streamlabsAuto', false); $('#slToken').placeholder = 'paste token'; };
+  $('#seGo').onclick = async () => {
+    if ($('#seGo').textContent === 'Stop') { await B.streamelementsStop(false); B.auto('streamelementsAuto', false); return; }
+    const r = await B.streamelementsConnect($('#seToken').value.trim());
+    $('#seToken').value = ''; if (r.ok) { B.auto('streamelementsAuto', true); $('#seToken').placeholder = '(saved)'; }
+  };
+  $('#seOut').onclick = () => { B.streamelementsStop(true); B.auto('streamelementsAuto', false); $('#seToken').placeholder = 'paste token'; };
+  const showPad = () => { const on = $('#padOn').checked; localStorage.setItem('dummytuberPad', on ? '1' : ''); if (on !== heldPad.isOn()) { heldPad.show(on); B.padWatch(on); } live.sendPad(); };
+  $('#padOn').onchange = showPad;
+  B.onPad((s) => { heldPad.move(s); live.sendPad(); });
+  $('#padOn').checked = !!localStorage.getItem('dummytuberPad');
+  setTimeout(showPad);                               // once the rest of the page is set up
+  $('#gsGo').onclick = () => B.gamesSetUp();
+  $('#gsOut').onclick = () => B.gamesRemove();
   $('#huePair').onclick = () => B.huePair($('#hueIp').value.trim());
   $('#hueOut').onclick = () => { B.hueForget(); hueHas = { lights: [], scenes: [] }; draw(); };
   $('#dcGo').onclick = async () => {
@@ -1864,9 +2063,10 @@ const live = (() => {
       loading = loading.then(load);                  // one at a time
     });
     es.addEventListener('light', (e) => { lightCfg = JSON.parse(e.data); applyLight(false); });
+    es.addEventListener('pad', (e) => { const p = JSON.parse(e.data); heldPad.show(p.on); heldPad.move(p.input); });
     es.addEventListener('throw', (e) => fx.add(JSON.parse(e.data)));
     es.addEventListener('frame', (e) => { pose = JSON.parse(e.data); });
-    return { sendFrame() {}, sendThrow() {}, show() {
+    return { sendFrame() {}, sendThrow() {}, sendPad() {}, show() {
       if (!model || !pose || shown !== pose.rev || !pose.shot !== !model.is3D) return;
       ids.forEach((id, i) => model.set(id, pose.v[i]));
       Object.assign(view, pose.view);
@@ -1874,7 +2074,7 @@ const live = (() => {
       model.evaluate();
     } };
   }
-  if (!B) return { sendFrame() {}, sendThrow() {}, show() {} };
+  if (!B) return { sendFrame() {}, sendThrow() {}, sendPad() {}, show() {} };
   let viewers = 0, source = null, rev = 0, ready = false, light = '';
   const urlPath = (p) => p.split('/').map(encodeURIComponent).join('/');
   async function shareModel() {
@@ -1896,7 +2096,7 @@ const live = (() => {
     if (!i.fixed) $('#obsUrl').title = 'The usual port is taken by another program, so this address is only for now.'; });
   B.onViewers(show);
   $('#obsCopy').onclick = () => navigator.clipboard.writeText($('#obsUrl').value).then(() => toast('Copied'), () => $('#obsUrl').select());
-  return { show() {}, sendThrow(items) { if (viewers) B.send('throw', items); }, sendFrame() {
+  return { show() {}, sendPad() { B.send('pad', heldPad.state()); }, sendThrow(items) { if (viewers) B.send('throw', items); }, sendFrame() {
     if (!viewers || !model || !modelSource) return;
     if (source !== modelSource) { shareModel().catch((e) => { $('#obsSt').textContent = 'OBS can\'t show this model: ' + e.message; }); return; }
     if (!ready) return;
@@ -1910,7 +2110,7 @@ let uiTick = 0;
 function loop(now) {
   const dt = clamp((now - lastT) / 1000, 0, 0.1); lastT = now; lastDt = dt;
   if (OBS_PAGE) live.show(); else if (!app.manual) { update(dt, now); live.sendFrame(); }
-  if (!app.manual) { render(model); fx.draw(dt); }
+  if (!app.manual) { render(model); heldPad.draw(dt); fx.draw(dt); }
   if (model && (uiTick++ % 6 === 0) && document.querySelector('#params').closest('details').open) document.querySelectorAll('#params .param').forEach((r) => r._update && r._update());
   requestAnimationFrame(loop);
 }

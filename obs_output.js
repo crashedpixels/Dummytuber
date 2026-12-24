@@ -6,7 +6,7 @@ const MAX_MODEL_BYTES = 1024 * 1024 * 1024;
 const MAX_BACKLOG = 1024 * 1024;       // an OBS that can't keep up skips frames instead of filling memory
 
 const viewers = new Set();
-const KEPT = ['model', 'light'];       // a viewer that connects later still needs the last of these
+const KEPT = ['model', 'light', 'pad'];       // a viewer that connects later still needs the last of these
 const latest = {};
 let shared = { id: '', files: new Map(), bytes: 0 };
 let onViewers = () => {};

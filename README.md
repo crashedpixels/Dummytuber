@@ -22,6 +22,9 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `emotes_main.js` | Twitch, 7TV, BetterTTV and FrankerFaceZ emotes: finds them in chat and fetches their pictures |
 | `hue_main.js` | Philips Hue lights for rules |
 | `streamlabs_main.js` | YouTube Super Chats and members, and tips, through Streamlabs |
+| `streamelements_main.js` | StreamElements tips |
+| `psc_main.js` | DummyPSC: live controller input for the avatar's hands, rumble and lightbar flashes |
+| `games_main.js` | Counter-Strike 2 and Dota 2 events, through Valve's Game State Integration |
 | `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
@@ -49,6 +52,30 @@ Rules can react to Super Chats, new members, gifted memberships, member mileston
 - Test alerts from the Streamlabs dashboard trigger rules too.
 - **Min money** in a rule is in the viewer's own currency.
 - YouTube chat commands and emotes aren't available, because Streamlabs doesn't pass on chat.
+
+## StreamElements tips
+In StreamElements, open your account's **Channels** page (https://streamelements.com/dashboard/account/channels), show the secrets and copy the **JWT token**. Paste it under **Stream integrations > StreamElements** and press **Connect**. The token gives full access to your StreamElements account, so treat it like a password.
+
+Ko-fi can't be connected: it only sends tips to a public web address, which an app on your PC doesn't have.
+
+## Twitch: Hype Trains, ads, goals, polls and predictions
+These are rule triggers too. If you signed in to Twitch before they were added, press **Sign in** once more; the status line says when that's needed. Polls, predictions, ads and Hype Trains need an Affiliate or Partner channel.
+
+In a rule's text, `{input}` is the goal's description, the poll's or prediction's title, or the winning answer when it ends. Twitch doesn't say when an ad break is over, so **Twitch ads end** goes by its announced length.
+
+## A controller in the avatar's hands
+With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Stream integrations > Avatar holds a controller that moves with yours**. Its sticks, buttons and triggers follow your real PlayStation controller, in the window and in OBS. A rule can show or hide it with **Avatar holds controller**.
+
+It works with any model. CrashDummyVillain's own forearms are swapped for ones that reach the controller; a 2D model of yours gets the same if its forearms and hands are art meshes called `forearm_L`, `forearm_R`, `hand_L` and `hand_R`. Other models get a separate pair of arms in front.
+
+Rules can also use **Controller: rumble** and **Controller: flash light**. DummyPSC puts your lightbar color back afterwards. If rumble is switched off there, it stays off.
+
+## Counter-Strike 2 and Dota 2
+Press **Stream integrations > Counter-Strike 2 and Dota 2 > Set up**, then restart the game. Rules can react to your kills, deaths, low health (25 or less), round and match results, and the bomb. This uses Valve's own Game State Integration: a small settings file in each game's `cfg` folder, which **Remove** deletes. Nothing reads the game's memory.
+
+- If Dota 2 stays silent, add `-gamestateintegration` to its launch options in Steam.
+- Events are about your own match, not one you're watching.
+- The games send to port 18767 on this PC. `DT_GAMES_PORT` picks another; press **Set up** again after changing it.
 
 ## Chat emotes
 Press **Add chat emotes** under the rules in **Stream integrations**, and the emotes and emoji people post in Twitch chat fall onto your avatar, in the window and in OBS. Moving emotes move.
