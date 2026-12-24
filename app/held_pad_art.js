@@ -1,8 +1,8 @@
 // The controller the avatar holds, and the two hands around it. We see the controller's back, as its buttons face the avatar.
-// Units: the controller is about 220 wide with its middle at 0, 0. Hands are drawn once, for the right of the picture, and mirrored.
+// Units: the controller is about 220 wide with its middle at 0, 0. A hand is about 0.8 of that high, as in life, and its wrist well outside it. Hands are drawn once, for the right of the picture, and mirrored.
 // There are two kinds: a robot's, in the style of CrashDummyVillain, and a human's in any skin tone.
 const GOLD = '#f8c51c', WHITE = '#f3f4f8';
-export const WRIST = [141, 47];
+export const WRIST = [190, 52];
 export const FACE = { triangle: [0, -1, '#3fd6a4'], circle: [1, 0, '#ff5d6c'], cross: [0, 1, '#6c9cff'], square: [-1, 0, '#f08ad8'] };
 export const DPAD = { up: [0, -1, '#e8eeff'], right: [1, 0, '#e8eeff'], down: [0, 1, '#e8eeff'], left: [-1, 0, '#e8eeff'] };
 // side: 1 is the right of the picture, the avatar's left hand
@@ -88,22 +88,22 @@ export function drawHeldPad(g, s, press, skin, elbows) {
     const [wx, wy] = WRIST, a = Math.atan2(elbow[1] - wy, elbow[0] - wx);
     if (elbows.own) return a;
     const c = curve([[wx, wy], [lerp(wx, elbow[0], 0.33), lerp(wy, elbow[1], 0.33)], [lerp(wx, elbow[0], 0.66), lerp(wy, elbow[1], 0.66)], elbow]);
-    const p = tube(c, skin.robot ? 21 : 23, 36); paint(p, skin.robot ? skin.plate : skin.base, 2.8, skin.ink);
-    inside(p, () => paint(tube(c, 21, 36, 0, 1, 1.05), skin.robot ? skin.plateShade : fade(skin.shade, [wx, wy], c.at(0.35)), 0));
-    if (skin.robot) { const m = tube(c, 21, 36, 0, 1, -0.1, 0.34); paint(m, skin.base, 2.2, skin.ink); }
+    const p = tube(c, 36, 50); paint(p, skin.robot ? skin.plate : skin.base, 2.8, skin.ink);
+    inside(p, () => paint(tube(c, 36, 50, 0, 1, 1.05), skin.robot ? skin.plateShade : fade(skin.shade, [wx, wy], c.at(0.4)), 0));
+    if (skin.robot) { const m = tube(c, 36, 50, 0, 1, -0.1, 0.34); paint(m, skin.base, 2.2, skin.ink); }
     return a;
   }
   function cuff(a) {             // where the robot's hand meets the forearm
     if (!skin.robot) return;
-    g.save(); g.translate(...WRIST); g.rotate(a);
-    const p = path('M-12 -20 Q 0 -24 13 -21 Q 18 0 13 21 Q 0 24 -12 20 Q -8 0 -12 -20 Z'); paint(p, down(-22, 22, skin.light, skin.base, skin.shade), 2.8, skin.ink);
-    g.strokeStyle = skin.ink; g.lineWidth = 1.6; g.beginPath(); g.moveTo(2, -22); g.quadraticCurveTo(7, 0, 2, 22); g.stroke(); g.restore();
+    g.save(); g.translate(...WRIST); g.rotate(a); g.scale(1.45, 1.75);
+    const p = path('M-12 -20 Q 0 -24 13 -21 Q 18 0 13 21 Q 0 24 -12 20 Q -8 0 -12 -20 Z'); paint(p, down(-22, 22, skin.light, skin.base, skin.shade), 1.8, skin.ink);
+    g.strokeStyle = skin.ink; g.lineWidth = 1.1; g.beginPath(); g.moveTo(2, -22); g.quadraticCurveTo(7, 0, 2, 22); g.stroke(); g.restore();
   }
-  const PALM = path('M110 -30 C 114 -38 118 -42 119 -41 C 136 -25 151 -4 154 22 C 157 48 150 70 132 78 C 112 84 94 72 88 50 Z');
+  const PALM = path('M112 -30 C 114 -38 118 -42 124 -41 C 150 -32 176 -8 199 18 L 182 87 C 166 98 150 100 132 96 C 104 94 92 78 88 50 Z');
   function behind(hand) {
     const { side, stick, keys, click } = hand, x = -side * s[stick + 'x'], y = s[stick + 'y'], key = s.buttons.find((b) => keys[b]);
     paint(PALM, skin.base, skin.robot ? 2.8 : 0, skin.ink);
-    if (!skin.robot) { g.strokeStyle = skin.ink; g.lineWidth = 2.6; g.stroke(path('M109 82 C 128 84 138 78 143 70 M154 22 C 151 -4 136 -25 119 -41')); }
+    if (!skin.robot) { g.strokeStyle = skin.ink; g.lineWidth = 2.6; g.stroke(path('M124 95 C 150 101 166 98 182 87 M199 18 C 176 -8 150 -32 124 -41')); }
     // buttons that stand up over the edge
     for (const [name, [bx, by, color]] of Object.entries(keys)) {
       const lit = s.buttons.includes(name), cx = 76 - side * bx * 10, cy = -31 + by * 2 + (lit ? 2.5 : 0);
@@ -113,17 +113,17 @@ export function drawHeldPad(g, s, press, skin, elbows) {
     const sunk = s.buttons.includes(click) ? 4 : 0, cx = 41 + x * 7, cy = -42 + y * 3 + sunk;
     paint(path(`M34 -24 L ${cx - 6} ${cy + 3} L ${cx + 6} ${cy + 3} L 48 -24 Z`), '#1c1d21', 2);
     paint(box(cx - 17, cy - 4, 34, 11, 5.5), sunk ? GOLD : '#2a2b31', 2.4); paint(box(cx - 13, cy - 2, 26, 3, 1.5), sunk ? '#fff0b0' : '#5a5d68', 0);
-    const to = key ? [74 - side * keys[key][0] * 10, -39 + keys[key][1] * 2] : [cx + 1, cy - 9], base = key ? [104, -49] : [97, -50], now = [...to, ...base];
+    const to = key ? [74 - side * keys[key][0] * 10, -39 + keys[key][1] * 2] : [cx + 1, cy - 9], base = key ? [107, -53] : [100, -55], now = [...to, ...base];
     const t = press['thumb' + side] || (press['thumb' + side] = now); now.forEach((v, n) => { t[n] = lerp(t[n], v, press.fast); });
     // two bones between the thumb's base and its tip: where they meet follows from their lengths, with the joint on the upper side.
     // They look shorter while the thumb points away from us, at a near button, so it never folds up
-    const [tx, ty, bx, by] = t, far = Math.max(12, Math.hypot(tx - bx, ty - by)), all = Math.max(38, far * 1.16), one = all * 0.56, two = all * 0.44, ux = (tx - bx) / far, uy = (ty - by) / far;
+    const [tx, ty, bx, by] = t, far = Math.max(12, Math.hypot(tx - bx, ty - by)), all = Math.max(42, far * 1.16), one = all * 0.56, two = all * 0.44, ux = (tx - bx) / far, uy = (ty - by) / far;
     const along = (one * one - two * two + far * far) / (2 * far), up = Math.sqrt(Math.max(0, one * one - along * along));
-    const joint = [bx + ux * along - uy * up, by + uy * along + ux * up], thumb = [[118, -14], [bx, by], joint, [tx, ty]];
-    if (skin.robot) { finger(thumb, 12.5, 8.5); paint(oval(121, -22, 12, 13), skin.joint, 2.6, skin.ink); paint(oval(118, -27, 4, 5), skin.light, 0); }
+    const joint = [bx + ux * along - uy * up, by + uy * along + ux * up], thumb = [[124, -10], [bx, by], joint, [tx, ty]];
+    if (skin.robot) { finger(thumb, 14, 9.5); paint(oval(126, -18, 14, 15), skin.joint, 2.6, skin.ink); paint(oval(122, -24, 4.5, 5.5), skin.light, 0); }
     else {                       // one outline around the hand and the thumb: the line goes first, the skin over it
-      g.strokeStyle = skin.ink; g.lineWidth = 5; g.stroke(tube(bones(thumb), 15, 9));
-      paint(PALM, skin.base, 0); finger(thumb, 15, 9, false);
+      g.strokeStyle = skin.ink; g.lineWidth = 5; g.stroke(tube(bones(thumb), 17, 10));
+      paint(PALM, skin.base, 0); finger(thumb, 17, 10, false);
     }
   }
 
@@ -156,23 +156,22 @@ export function drawHeldPad(g, s, press, skin, elbows) {
   }
 
   // ---- the four fingers on this side: index on the shoulder button, middle on the trigger, the others around the grip
-  const COVER = path('M116 -36 L 119 -41 C 136 -25 151 -4 154 22 C 157 48 150 70 132 78 C 122 82 112 80 106 74 C 118 62 124 50 124 34 C 126 14 124 -10 114 -24 Z');
+  const COVER = path('M120 -38 L 124 -41 C 150 -32 176 -8 199 18 L 182 87 C 166 98 150 100 132 96 C 120 92 116 88 114 84 C 126 72 130 54 130 36 C 132 14 128 -8 116 -26 Z');
   function front(hand) {
     if (!skin.robot) paint(COVER, skin.base, 0);
     const b = press[hand.bumper] || 0, t = s[hand.trigger], big = skin.robot ? 1 : 0.94;
-    finger([[134, 64], [109, 77], [87, 72], [72, 59]], 12 * big, 8.5 * big);
-    finger([[142, 46], [111, 56], [85, 53], [63, 43]], 13 * big, 9 * big);
-    finger([[144, 22], [110, 26 + t * 3], [84, 19 + t * 2], [62, 13 - t * 4]], 13.5 * big, 9 * big);
-    finger([[128, -3], [108, -6 + b * 3], [84, -13 + b * 3], [65, -17 + b * 4]], 13 * big, 8.8 * big);
+    finger([[150, 76], [118, 92], [93, 88], [76, 73]], 13.5 * big, 9.5 * big);
+    finger([[154, 51], [116, 64], [87, 61], [63, 49]], 15 * big, 10 * big);
+    finger([[156, 22], [116, 27 + t * 3], [86, 20 + t * 2], [61, 13 - t * 4]], 15.5 * big, 10 * big);
+    finger([[146, -4], [114, -8 + b * 3], [86, -15 + b * 3], [64, -18 + b * 4]], 14.5 * big, 9.8 * big);
     // the back of the hand runs over where the fingers begin
     if (skin.robot) {
-      const p = path('M119 -30 C 138 -26 149 -4 152 22 C 154 42 150 58 143 66 L 128 62 C 132 46 132 8 118 -14 Z');
-      paint(p, skin.plate, 0); inside(p, () => { paint(path('M150 -30 L 160 80 L 138 80 C 146 40 142 0 128 -30 Z'), skin.plateShade, 0); paint(path('M124 -22 C 134 -8 139 10 139 30 L 135 30 C 134 12 130 -4 121 -18 Z'), skin.plateLight, 0); });
+      const p = path('M126 -32 C 150 -24 170 -4 186 18 L 173 80 C 162 88 150 88 140 84 C 148 54 148 10 126 -18 Z');
+      paint(p, skin.plate, 0); inside(p, () => { paint(path('M150 100 C 172 70 172 20 138 -30 L 200 -30 L 200 100 Z'), skin.plateShade, 0); paint(path('M132 -23 C 148 -6 156 18 155 44 L 150 44 C 150 20 144 0 129 -17 Z'), skin.plateLight, 0); });
       g.strokeStyle = skin.ink; g.lineWidth = 2.6; g.stroke(p);
-      for (const [x, y, a] of [[122, -8, 0.3], [130, 19, 0.1], [130, 43, -0.15], [124, 62, -0.5]]) { paint(oval(x, y, 5.5, 8, a), skin.joint, 2, skin.ink); paint(oval(x - 1.5, y - 2.5, 1.5, 2.8, a), '#8a8c94', 0); }
+      for (const [x, y, a] of [[133, -6, 0.3], [142, 23, 0.1], [142, 52, -0.15], [136, 77, -0.45]]) { paint(oval(x, y, 6.5, 9.5, a), skin.joint, 2, skin.ink); paint(oval(x - 1.5, y - 3, 1.8, 3.2, a), '#8a8c94', 0); }
     } else {
-      const f = g.createLinearGradient(127, 4, 158, 0); f.addColorStop(0, skin.shade + '00'); f.addColorStop(0.75, skin.shade); inside(COVER, () => paint(COVER, f, 0));
-      g.strokeStyle = fade(skin.ink, [126, -36], [138, -20]); g.lineWidth = 2.6; g.stroke(path('M119 -41 C 136 -25 151 -4 154 22 C 156 36 155 48 151 58'));
+      g.strokeStyle = fade(skin.ink, [130, -38], [148, -28]); g.lineWidth = 2.6; g.stroke(path('M124 -41 C 150 -32 176 -8 199 18')); g.strokeStyle = skin.ink; g.stroke(path('M182 87 C 166 98 150 100 134 96'));
     }
   }
 
