@@ -3,18 +3,23 @@
 // Fingers are whole and turn at the knuckle. The thumb has two parts, and its tip always points inward.
 import { HANDS } from './held_pad_art.js';
 const MIDDLE = [672, 380], PER_UNIT = 2.16, WIDE = 1344;       // a unit is the one held_pad_art.js uses
-const WRIST = [268, 420], BOLT = [433.5, 292];                  // the bolt is the joint the thumb turns on
+const WRIST = [268, 420], KNUCKLE = [440, 270], BOLT = [433.5, 292];      // the thumb turns on its knuckle, just above the bolt
 export const ART_WRIST = [(MIDDLE[0] - WRIST[0]) / PER_UNIT, (WRIST[1] - MIDDLE[1]) / PER_UNIT];
 // picture: [file, x, y, and the two joints it lies between]
 const PAD = { pad: ['pad', 380, 250], lit: ['lit', 380, 250], stick: ['stick', 550, 250] };
 const HAND = {
   hand: ['hand', 246, 238], arm: ['arm', 0, 322, [275, 420], [30, 458]],
   finger: ['finger', 360, 372, [385, 401], [575, 450]],
-  thumb1: ['thumb1', 395, 215, [410, 294], [476, 255]], thumb2: ['thumb2', 484, 205, [502, 252], [602, 244]],
+  thumb1: ['thumb1', 395, 215, [420, 281], [485, 250]], thumb2: ['thumb2', 484, 205, [510, 243], [604, 245]],
 };
 const SPOTS = {                 // buttons, where they are on the left side; the avatar looks at them from the other side
   triangle: [505, 347], circle: [468, 330], cross: [510, 313], square: [545, 330],
   up: [508, 343], down: [508, 318], left: [481, 330], right: [535, 330],
+};
+// The thumb on each button: how far its tip lies past the button, its angle and its length
+const THUMB = {
+  triangle: [30, 3, 0.6, 76], cross: [32, 3, 0.7, 76], square: [30, 2, 0.4, 78], circle: [44, 3, 0.6, 68],
+  up: [28, 3, 0.6, 76], down: [34, 0, 0.7, 76], right: [32, 2, 0.4, 78], left: [32, 3, 0.6, 68],
 };
 const COLORS = { triangle: '#3fd6a4', circle: '#ff5d6c', cross: '#6c9cff', square: '#f08ad8' };
 // The index finger on the shoulder button and the middle one on the trigger: knuckle, then the tip when idle, pressing and holding
@@ -83,14 +88,12 @@ export function drawArtPad(g, s, press, art, elbows) {
     // The thumb: on the stick, or on a button while one is down. Its last part always points inward, to the middle of the controller,
     // and lies over what it presses. The part behind it gets shorter for near buttons, as it then points toward us
     const key = s.buttons.find((b) => hand.keys[b]);
-    const near = key === 'circle' || key === (hand.side > 0 ? 'left' : 'none');
-    const goal = key ? [SPOTS[key][0] + (near ? 32 : 28), SPOTS[key][1] + 2, near ? 0.66 : 0.46, near ? 62 : 76] : [603 + dx, 247 + dy, 0.06, 98];      // tip, angle and length
+    const goal = key ? [SPOTS[key][0] + THUMB[key][0], SPOTS[key][1] + THUMB[key][1], ...THUMB[key].slice(2)] : [603 + dx, 247 + dy, 0.06, 92];      // tip, angle and length
     const t = press['thumb' + hand.side] || (press['thumb' + hand.side] = [...goal]); goal.forEach((v, n) => { t[n] = lerp(t[n], v, press.fast); });
-    const joint = [t[0] - Math.cos(t[2]) * t[3], t[1] - Math.sin(t[2]) * t[3]], far = Math.hypot(joint[0] - BOLT[0], joint[1] - BOLT[1]) || 1, long = Math.max(far, 26) / far;
-    put(art.hand);
-    part(art.thumb1, BOLT, [BOLT[0] + (joint[0] - BOLT[0]) * long, BOLT[1] + (joint[1] - BOLT[1]) * long], Math.min(0.92, 0.45 + far / 100));
-    g.save(); g.beginPath(); g.arc(...BOLT, 18, 0, Math.PI * 2); g.clip(); put(art.hand); g.restore();      // the bolt holds it to the hand
-    part(art.thumb2, joint, t, 0.7 + t[3] * 0.003);
+    const joint = [t[0] - Math.cos(t[2]) * t[3], t[1] - Math.sin(t[2]) * t[3]], size = t[3] / 92;       // one size for both parts, so the round joint fits the end of the middle one
+    put(art.hand); part(art.thumb1, KNUCKLE, joint, size);
+    g.save(); g.beginPath(); g.arc(...BOLT, 18, 0, Math.PI * 2); g.clip(); put(art.hand); g.restore();
+    part(art.thumb2, joint, t, size);
 
     for (const [[knuckle, tips], b] of [[LONG, hand.trigger], [INDEX, hand.bumper]]) part(art.finger, knuckle, tips[press[b] || 0], 0.86);
   });
