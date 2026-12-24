@@ -23,7 +23,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `hue_main.js` | Philips Hue lights for rules |
 | `streamlabs_main.js` | YouTube Super Chats and members, and tips, through Streamlabs |
 | `streamelements_main.js` | StreamElements tips |
-| `app/held_pad.js`, `app/held_pad/` | The controller the avatar holds, with robot and human hands: painted pictures, bent as they move |
+| `app/held_pad.js`, `app/held_pad/` | The controller the avatar holds, four kinds of it, with robot and human hands: painted pictures, bent as they move |
 | `tools/build_pad_art.py`, `tools/pad_art/` | Cuts those pictures out of their green-screen drawings |
 | `psc_main.js` | DummyPSC: live controller input for the avatar's hands, rumble and lightbar flashes |
 | `games_main.js` | Counter-Strike 2 and Dota 2 events, through Valve's Game State Integration |
@@ -69,6 +69,7 @@ In a rule's text, `{input}` is the goal's description, the poll's or prediction'
 With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Stream integrations > Avatar holds a controller that moves with yours**. It moves with the sticks, buttons and triggers of your real PlayStation controller, in the window and in OBS. The controller is tipped toward the viewer, so the face buttons, D-pad, sticks, touchpad, shoulder buttons and triggers all show. They're upside down, with left and right swapped, as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press. The index fingers (shoulder buttons) and middle fingers (triggers) are whole. They rest just off their buttons and close onto them in three frames: idle, pressing and holding. The thumbs also reach over to Share and Options. The thumbs swing from their base, and their tips always point toward the middle of the controller. The other two fingers stay around the grip. A rule can show or hide it with **Avatar holds controller**.
 
 - **Hands:** a robot's, in CrashDummyVillain's style, or a human's. **Match the model** gives CrashDummyVillain robot hands and other models human ones.
+- **Controller:** a PlayStation 4, PlayStation 5, Xbox or Switch Pro one, each with its own buttons and thumb positions. **Match mine** shows the PlayStation controller you're using (for a PlayStation 5 one it needs DummyPSC 0.6.0 or newer). The movements always come from your PlayStation controller.
 - **Skin:** the color of the human hands and arms. Press one of the four skin tones, or pick any other color in the box beside them, for an alien say.
 - **Size** makes the controller and hands bigger or smaller.
 

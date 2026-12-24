@@ -2,7 +2,10 @@
 // Every picture keeps the place it had in the 1344 x 756 drawing, so all positions here are pixels of that. The avatar looks at the
 // controller from the top of the picture, so its buttons are upside down and swapped. Hands are the left one, mirrored for the right.
 // Fingers are whole and turn at the knuckle. The base of the thumb moves along, and its tip always points inward.
+// pads.js says where everything is on each controller.
 // side: 1 is the right of the picture, the avatar's left hand. keys: the buttons of its thumb, by where they are for that hand
+import { PADS } from './held_pad/pads.js';
+export { PADS };
 const HANDS = [
   { side: 1, stick: 'l', trigger: 'l2', bumper: 'l1', click: 'l3', keys: { left: 'outer', down: 'top', right: 'inner', up: 'bottom', share: 'menu' } },
   { side: -1, stick: 'r', trigger: 'r2', bumper: 'r1', click: 'r3', keys: { circle: 'outer', cross: 'top', square: 'inner', triangle: 'bottom', options: 'menu' } },
@@ -11,7 +14,6 @@ const MIDDLE = [672, 380], PER_UNIT = 2.16, WIDE = 1344;       // the controller
 const WRIST = [268, 420], KNUCKLE = [440, 270], BOLT = [433.5, 292];      // the thumb turns on its knuckle, just above the bolt
 export const WRIST_AT = [(MIDDLE[0] - WRIST[0]) / PER_UNIT, (WRIST[1] - MIDDLE[1]) / PER_UNIT];
 // picture: [file, x, y, and the two joints it lies between]
-const PAD = { pad: ['pad', 380, 250], lit: ['lit', 380, 250], stick: ['stick', 550, 250] };
 const PARTS = {
   robot: {
     hand: ['hand', 246, 238], arm: ['arm', 0, 322, [275, 420], [30, 458]], finger: ['finger', 355, 470],
@@ -22,19 +24,17 @@ const PARTS = {
     onstick: ['thumb_stick', 250, 195], top: ['thumb_top', 250, 195], inner: ['thumb_inner', 250, 195], bottom: ['thumb_bottom', 250, 195],
   },
 };
-const SPOTS = {                 // buttons, where they are on the left side; the avatar looks at them from the other side
-  triangle: [505, 347], circle: [468, 330], cross: [510, 313], square: [545, 330],
-  up: [508, 343], down: [508, 318], left: [481, 330], right: [535, 330],
-  options: [562, 363], share: [562, 363],
-};
+// Where a button is, on the left side
+function spotOf(map, button, side) { const [x0, y0, x1, y1] = map.buttons[button], x = (x0 + x1) / 2; return [side > 0 ? WIDE - x : x, (y0 + y1) / 2]; }
+const FAR = 565, LOW = 20;      // a button this far in needs a stretched thumb, a stick this much lower a bent one
 // The robot's thumb on each button: how far its tip lies past the button, its angle, its length, and how far its base moves
 const THUMB = { bottom: [28, 5, 0.66, 80, -20, 20], top: [28, 4, 0.55, 80, -20, 16], inner: [16, 2, 0.5, 82, -16, 16], outer: [32, 5, 0.66, 74, -38, 12], menu: [12, 4, 0.6, 90, -4, 18] };
+const BONES = [74, 91];          // the middle and the tip of a stretched thumb
 // The base bends out of the hand: still below BEND[1], moved all the way above BEND[0], and in between by thin strips
 const BEND = [300, 342];
 // Where the human thumb's tip is in each of its pictures, and how far it lies past the button. In between, the nearest picture is bent
 const TIPS = { onstick: [601, 240], top: [536, 311], inner: [556, 324], bottom: [563, 336] };
-const PAST = { top: [26, -1], inner: [14, -3], bottom: [30, 5], outer: [30, 4], menu: [12, 2] };
-const COLORS = { triangle: '#3fd6a4', circle: '#ff5d6c', cross: '#6c9cff', square: '#f08ad8' };
+const PAST = { top: [26, -1], inner: [14, -3], bottom: [30, 5], outer: [30, 4], menu: [12, 2], far: [10, 2] };
 // The robot's index finger on the shoulder button and the middle one on the trigger: how far up from the ring finger, and how far
 // they turn down when idle, pressing and holding: lifted off the button, and closing up onto it
 const RING = [384, 515], INDEX_UP = 115, LONG_UP = 59, INDEX_PRESS = [0.31, 0.26, 0.21], LONG_PRESS = [0.23, 0.18, 0.13];
@@ -42,18 +42,23 @@ const RING = [384, 515], INDEX_UP = 115, LONG_UP = 59, INDEX_PRESS = [0.31, 0.26
 const TURN = [0.075, 0.04, 0], DIP = [8, 3, -4], INDEX_ROOT = [365, 388], CURL = { long: 170, angle: 0.35, from: 0.14, to: -0.6 };
 
 const loaded = {};
-// The pictures of one kind of hand and the controller, or null while they load
-export function handsFor(kind) {
-  if (!loaded[kind]) {
-    const art = loaded[kind] = { ready: false };
-    const get = ([name, [file, x, y, from, to]], dir) => new Promise((ok, no) => {
+function pictures(key, parts) {      // null while they load
+  if (!loaded[key]) {
+    const art = loaded[key] = { ready: false };
+    const get = ([name, [file, x, y, from, to]]) => new Promise((ok, no) => {
       const image = new Image(); image.onload = () => { art[name] = { image, x, y, from, to }; ok(); }; image.onerror = () => no(new Error('missing ' + file));
-      image.src = `./held_pad/${dir}${file}.png`;
+      image.src = `./held_pad/${key}/${file}.png`;
     });
-    Promise.all([...Object.entries(PAD).map((p) => get(p, '')), ...Object.entries(PARTS[kind]).map((p) => get(p, kind + '/'))])
-      .then(() => { art.ready = true; }, (e) => { console.warn(e); setTimeout(() => { delete loaded[kind]; }, 3000); });
+    Promise.all(Object.entries(parts).map(get)).then(() => { art.ready = true; }, (e) => { console.warn(e); setTimeout(() => { delete loaded[key]; }, 3000); });
   }
-  return loaded[kind].ready ? loaded[kind] : null;
+  return loaded[key].ready ? loaded[key] : null;
+}
+// The pictures of one kind of hand, 'robot' or 'human', and of one controller
+export const handsFor = (kind) => pictures(kind, PARTS[kind]);
+export function padFor(name) {
+  const map = PADS[name], art = pictures(name, { pad: ['pad', ...map.box], lit: ['lit', ...map.box], stick: ['stick', ...map.stick], stickLit: ['stick_lit', ...map.stick] });
+  if (art) art.map = map;
+  return art;
 }
 
 // The human hands are painted purple. This gives them any color: highlights and nails get paler, and shadows warmer when it's a human tone
@@ -76,16 +81,17 @@ export function tinted(art, tone) {
 }
 
 const lerp = (a, b, t) => a + (b - a) * t, smooth = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
-export function drawHeldPad(g, s, press, art, elbows) {
+export function drawHeldPad(g, s, press, art, elbows, pad) {
+  const { map } = pad, { buttons, colors } = map;
   const put = (p, dx = 0, dy = 0) => g.drawImage(p.painted || p.image, p.x + dx, p.y + dy);
   function part(p, from, to, wide) {      // lays a picture from one joint to another
     const [ax, ay] = p.from, nx = p.to[0] - ax, ny = p.to[1] - ay, tx = to[0] - from[0], ty = to[1] - from[1];
     g.save(); g.translate(...from); g.rotate(Math.atan2(ty, tx)); g.scale(Math.hypot(tx, ty) / Math.hypot(nx, ny), wide); g.rotate(-Math.atan2(ny, nx)); g.translate(-ax, -ay);
     put(p); g.restore();
   }
-  function lit(x0, y0, x1, y1, dy = 0, tall = 1, alpha = 1) {      // a button's lit picture, moved or squeezed
-    g.save(); g.globalAlpha = alpha;
-    g.drawImage(art.lit.image, x0 - art.lit.x, y0 - art.lit.y, x1 - x0, y1 - y0, x0, y0 + dy, x1 - x0, (y1 - y0) * tall); g.restore();
+  function lit(button, alpha = 1) {
+    const [x0, y0, x1, y1] = buttons[button], w = x1 - x0, h = y1 - y0;
+    g.save(); g.globalAlpha = alpha; g.drawImage(pad.lit.image, x0 - pad.lit.x, y0 - pad.lit.y, w, h, x0, y0, w, h); g.restore();
   }
   function bentHand(p, dx, dy) {
     const strip = (y0, y1, w) => g.drawImage(p.image, 0, y0 - p.y, p.image.width, y1 - y0, p.x + dx * w, y0 + dy * w, p.image.width, y1 - y0);
@@ -125,37 +131,43 @@ export function drawHeldPad(g, s, press, art, elbows) {
       return [WRIST[0] + dx * Math.cos(a) - dy * Math.sin(a) - x, WRIST[1] + dx * Math.sin(a) + dy * Math.cos(a) - y];
     });
   });
-  g.save(); if (!robot) { g.beginPath(); g.rect(0, 0, WIDE, 564); g.clip(); } put(art.pad); g.restore();      // the human hand covers the ends of the grips
-  if (has('touchpad')) lit(578, 325, 766, 408);
-  if (has('ps')) { lit(656, 297, 688, 310); g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = '#9cc8ff90'; g.beginPath(); g.ellipse(672, 427, 78, 8, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
-  each((hand) => {              // lights are looked up on their own side, so the mirrored side is turned back for them
-    const turn = (fn) => { g.save(); if (hand.side > 0) { g.translate(WIDE, 0); g.scale(-1, 1); } fn(); g.restore(); };
-    const area = (x0, x1) => (hand.side > 0 ? [WIDE - x1, WIDE - x0] : [x0, x1]);
-    for (const b of Object.keys(hand.keys)) if (has(b)) {
-      const [x, y] = SPOTS[b], color = COLORS[b] || '#dfe8ff', r = hand.keys[b] === 'menu' ? 27 : 44, f = g.createRadialGradient(x, y, 4, x, y, r);
+  g.save(); if (!robot || map.grips > 580) { g.beginPath(); g.rect(0, 0, WIDE, 564); g.clip(); } put(pad.pad); g.restore();      // the hands cover the ends of the grips
+  if (has('touchpad')) lit('touchpad');
+  if (has('ps')) lit('ps');
+  for (const { side, keys, trigger, bumper } of HANDS) {
+    for (const b of Object.keys(keys)) if (has(b)) {
+      const [x0, y0, x1, y1] = buttons[b], x = (x0 + x1) / 2, y = (y0 + y1) / 2, color = colors[b] || '#e2eaff', r = keys[b] === 'menu' ? 27 : 44, f = g.createRadialGradient(x, y, 4, x, y, r);
       f.addColorStop(0, color); f.addColorStop(1, color + '00'); g.fillStyle = f; g.beginPath(); g.ellipse(x, y, r, r * 0.77, 0, 0, Math.PI * 2); g.fill();
-      const [a, c] = area(x - 18, x + 18); g.save(); if (COLORS[b]) { g.beginPath(); g.ellipse(x, y, 17, 10.5, 0, 0, Math.PI * 2); g.clip(); }
-      if (hand.keys[b] === 'menu') { const [l, m] = area(551, 574); turn(() => lit(l, 350, m, 377)); } else turn(() => lit(a, y - 12, c, y + 12, 1));
-      g.restore();
+      lit(b);
     }
-    const [a, c] = area(465, 548), trigger = press[hand.trigger] || 0, bumper = press[hand.bumper] || 0;
-    if (trigger) turn(() => lit(a, 430, c, 497, 0, 1, trigger / 2));
-    if (bumper) turn(() => lit(a, 386, c, 430, 0, 1, bumper / 2));
-  });
+    for (const b of [trigger, bumper]) if (press[b]) lit(b, press[b] / 2);
+  }
+  for (const { side, stick, click } of HANDS) {
+    const [x, y] = map.sticks[stick], down = has(click);
+    put(down ? pad.stickLit : pad.stick, x + s[stick + 'x'] * -11, y - s[stick + 'y'] * 7 + (down ? 5 : 0));
+  }
   each((hand) => {
-    const click = has(hand.click), dx = hand.side * s[hand.stick + 'x'] * 11, dy = -s[hand.stick + 'y'] * 7 + (click ? 5 : 0);
-    if (click) { const x = hand.side > 0 ? WIDE - 628 : 552; g.save(); if (hand.side > 0) { g.translate(WIDE, 0); g.scale(-1, 1); } g.translate(hand.side > 0 ? -dx : dx, 0); put(hand.side > 0 ? { ...art.stick, x: WIDE - 630 } : art.stick, 0, dy); lit(x, 250, x + 76, 300, dy); g.restore(); }
-    else put(art.stick, dx, dy);
+    const low = map.sticks[hand.stick], home = [hand.side > 0 ? 164 - low[0] : low[0], low[1]];      // where the stick is, from the PS4 controller's
+    const dx = hand.side * s[hand.stick + 'x'] * 11, dy = -s[hand.stick + 'y'] * 7 + (has(hand.click) ? 5 : 0);
 
-    const key = s.buttons.find((b) => hand.keys[b]), place = hand.keys[key], spot = SPOTS[key], name = 'thumb' + hand.side;
+    const key = s.buttons.find((b) => hand.keys[b]), spot = key && spotOf(map, key, hand.side), place = key && (spot[0] > FAR ? 'far' : hand.keys[key]), name = 'thumb' + hand.side;
     const glide = (goal) => { const t = press[name] || (press[name] = [...goal]); goal.forEach((v, n) => { t[n] = lerp(t[n], v, press.fast); }); return t; };
-    (robot ? robotHand : humanHand)(hand, glide, place, spot, dx, dy);
+    (robot ? robotHand : humanHand)(hand, glide, place, spot, dx, dy, home);
   });
   g.restore();
 
-  function robotHand(hand, glide, place, spot, dx, dy) {
+  // A thumb stretched to a point: the tip, its angle and length, and how far its base moves
+  function stretched([x, y]) {
+    const bx = Math.max(0, Math.min(22, (x - 590) * 0.4)), by = Math.max(0, Math.min(20, (y - 285) * 0.5)), kx = KNUCKLE[0] + bx, ky = KNUCKLE[1] + by;
+    const far = Math.hypot(x - kx, y - ky), k = Math.max(1, far / (BONES[0] + BONES[1]) * 1.01), [a, b] = BONES.map((v) => v * k), way = Math.atan2(y - ky, x - kx), turn = Math.acos((a * a + far * far - b * b) / (2 * a * far));
+    const jx = kx + Math.cos(way - turn) * a, jy = ky + Math.sin(way - turn) * a;
+    return [x, y, Math.atan2(y - jy, x - jx), b, bx, by];
+  }
+  function robotHand(hand, glide, place, spot, dx, dy, home) {
     // The thumb is on the stick, or on a button while one is down. The part behind its tip gets shorter for near buttons, as it then points toward us
-    const t = glide(place ? [spot[0] + THUMB[place][0], spot[1] + THUMB[place][1], ...THUMB[place].slice(2)] : [603 + dx, 247 + dy, 0.06, 92, dx * 0.4, dy * 0.4]);      // tip, angle, length and base
+    const t = glide(place === 'far' ? stretched([spot[0] + 5, spot[1] + 2]) : place ? [spot[0] + THUMB[place][0], spot[1] + THUMB[place][1], ...THUMB[place].slice(2)]
+      : home[1] > LOW ? [617 + home[0] + dx, 262 + home[1] + dy, 0.5, 82, -20 + dx * 0.4, 14 + dy * 0.4]
+      : [603 + home[0] + dx, 247 + home[1] + dy, 0.06, 92, home[0] + dx * 0.4, home[1] + dy * 0.4]);      // tip, angle, length and base
     const joint = [t[0] - Math.cos(t[2]) * t[3], t[1] - Math.sin(t[2]) * t[3]], size = t[3] / 92;       // one size for both parts, so the round joint fits the end of the middle one
     bentHand(art.hand, t[4], t[5]); part(art.thumb1, [KNUCKLE[0] + t[4], KNUCKLE[1] + t[5]], joint, size);
     g.save(); g.translate(t[4], t[5]); g.beginPath(); g.arc(...BOLT, 18, 0, Math.PI * 2); g.clip(); put(art.hand); g.restore();
@@ -166,10 +178,10 @@ export function drawHeldPad(g, s, press, art, elbows) {
     }
   }
 
-  function humanHand(hand, glide, place, spot, dx, dy) {
+  function humanHand(hand, glide, place, spot, dx, dy, home) {
     const dip = DIP[press[hand.trigger] || 0], palm = elbows.own ? art.closed : art.hand;
     if (dip) bent(palm, (x, y) => [0, dip * smooth((x - 430) / 110) * smooth((560 - y) / 90)]); else put(palm);
-    const t = glide(place ? [spot[0] + PAST[place][0], spot[1] + PAST[place][1]] : [TIPS.onstick[0] + dx, TIPS.onstick[1] + dy]);
+    const t = glide(place ? [spot[0] + PAST[place][0], spot[1] + PAST[place][1]] : home[1] > LOW ? [616 + home[0] + dx, 262 + home[1] + dy] : [TIPS.onstick[0] + home[0] + dx, TIPS.onstick[1] + home[1] + dy]);
     let best = 'onstick', off = 1e9;
     for (const n in TIPS) { const d = Math.hypot(t[0] - TIPS[n][0], t[1] - TIPS[n][1]); if (d < off) { off = d; best = n; } }
     const mx = t[0] - TIPS[best][0], my = t[1] - TIPS[best][1], reach = Math.hypot(TIPS[best][0] - 350, TIPS[best][1] - 370);

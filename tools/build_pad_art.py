@@ -3,11 +3,12 @@
 
     build_pad_art.py SOURCES
 
-SOURCES holds pad (controller alone), hand (hands without thumb, index and middle finger), thumb (its loose parts) and
+SOURCES holds pads (each controller alone), hand (hands without thumb, index and middle finger), thumb (its loose parts) and
 whole (everything together, for the forearm), all drawn at 1344 x 756 in the same place. Only the left half is used for hands:
 held_pad.js mirrors it.
 SOURCES/human holds the same in purple: hand, and top, low and two with the thumbs on different buttons and a stick. Needs numpy and Pillow. The app doesn't use this script, only its pictures.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -76,61 +77,135 @@ def save(im, path, box):
     im.crop(box).save(path, optimize=True); print(path, box)
 
 
-FACE = {'triangle': (505, 347, (63, 214, 164)), 'circle': (468, 330, (255, 93, 108)), 'cross': (510, 313, (108, 156, 255)), 'square': (545, 330, (240, 138, 216))}
-GOLD = (248, 197, 28)
+GOLD, PALE, BLUE = (248, 197, 28), (226, 234, 255), (120, 175, 255)
+SONY = {'triangle': (63, 214, 164), 'circle': (255, 93, 108), 'cross': (108, 156, 255), 'square': (240, 138, 216)}
+W = 1344
+flip = lambda box: (W - box[2], box[1], W - box[0], box[3])
 
 
-def controller(pad, out):
-    size = pad.size; mirror = lambda x: size[0] - x
-    big = Image.new('RGBA', (size[0] * SS, size[1] * SS)); d = ImageDraw.Draw(big)
-    e = lambda x, y, rx, ry, **k: d.ellipse([(x - rx) * SS, (y - ry) * SS, (x + rx) * SS, (y + ry) * SS], **k)
+def both(**boxes):
+    """Boxes of buttons on the left of the picture, and their mirror images on the right. Names: left_right."""
+    out = {}
+    for names, box in boxes.items():
+        a, b = names.split('_'); out[a] = box; out[b] = flip(box)
+    return out
 
-    # the stick comes off, and the ring and well it stood in are drawn again
-    stick = polygon(size, [(553, 250), (627, 250), (627, 280), (612, 291), (607, 299), (573, 299), (568, 291), (553, 280)])
+
+# Every controller: its buttons (boxes in the picture, which shows it upside down and mirrored), how dark its ink is and how bright its shell (dark: buttons that are nearly as dark), the middle of
+# the two sticks' heads, and the ellipses behind them, from the outside in: middle, radii, and a color or the pixel that has it.
+# cross, circle, square and triangle are the bottom, right, left and top button on every controller.
+SHADE, WELL = (0, 0, 0), (38, 39, 45)
+PADS = {
+    'ps4': dict(ink=30, shell=165, colors=SONY, symbols=SONY, badge=(672, 349, 18), grips=576,
+        buttons={'triangle': (487, 335, 523, 360), 'circle': (450, 318, 487, 343), 'cross': (492, 301, 528, 325), 'square': (526, 318, 564, 343),
+                 'up': (820, 333, 854, 355), 'down': (818, 303, 853, 328), 'left': (846, 318, 882, 342), 'right': (791, 318, 830, 342),
+                 'touchpad': (580, 326, 764, 407), 'ps': (655, 296, 689, 311), **both(options_share=(551, 350, 574, 377), r1_l1=(464, 385, 549, 431), r2_l2=(464, 431, 549, 498))},
+        sticks={'r': (590, 275), 'l': (754, 275)},
+        rings={'r': [(591, 300, 45, 19, SHADE), (591, 301, 42.5, 16.5, (236, 238, 244)), (591, 299, 34, 11.5, SHADE), (591, 298.5, 31.5, 9.5, WELL)]}),
+    'ps5': dict(ink=160, dark=('ps', 'l1', 'r1', 'l2', 'r2'), colors=SONY, symbols=dict.fromkeys(SONY, (128, 133, 148)), badge=(672, 358, 18), grips=606,
+        buttons={'triangle': (486, 335, 524, 360), 'circle': (450, 318, 488, 342), 'cross': (491, 302, 529, 324), 'square': (527, 318, 565, 342),
+                 'up': (822, 332, 855, 355), 'down': (818, 305, 851, 329), 'left': (841, 318, 883, 341), 'right': (790, 318, 831, 341),
+                 'touchpad': (566, 325, 778, 401), 'ps': (656, 294, 688, 303), **both(options_share=(537, 351, 557, 372), r1_l1=(464, 385, 543, 437), r2_l2=(464, 437, 543, 497))},
+        sticks={'r': (590, 275), 'l': (753, 275)},
+        rings={'r': [(591, 302, 47, 21, SHADE), (591, 303, 45, 19.5, (556, 304)), (591, 299, 38, 16.5, (76, 77, 84)), (591, 298, 34.5, 14, SHADE), (591, 298, 32, 11.5, WELL)]}),
+    'xbox': dict(ink=22, colors={'cross': (110, 205, 80), 'circle': (240, 80, 70), 'square': (70, 145, 245), 'triangle': (250, 200, 50)}, letters='ABXY', badge=(672, 361, 13), grips=576,
+        buttons={'triangle': (496, 345, 539, 372), 'circle': (461, 330, 502, 358), 'cross': (502, 308, 544, 333), 'square': (538, 325, 580, 351),
+                 'up': (733, 305, 761, 318), 'down': (733, 279, 761, 296), 'left': (760, 288, 788, 305), 'right': (706, 288, 734, 305),
+                 'touchpad': (655, 316, 689, 330), 'ps': (647, 350, 697, 376), **both(options_share=(614, 329, 643, 346), r1_l1=(470, 398, 575, 441), r2_l2=(470, 428, 550, 494))},
+        seeds={'up': [(747, 308)], 'r1': [(520, 412)], 'l1': [(824, 412)], 'r2': [(516, 475), (512, 455), (485, 450)], 'l2': [(828, 475), (832, 455), (859, 450)]},
+        sticks={'r': (598.5, 274), 'l': (826.5, 316)},
+        rings={'r': [(599, 297, 41, 19.5, SHADE), (599, 297.5, 39, 17.5, (563, 302)), (599, 296, 35, 17, SHADE), (599, 296, 32, 14, WELL)],
+               'l': [(826, 340, 41.5, 20, SHADE), (826, 340.5, 39.5, 18, (789, 346)), (826, 338.5, 35.5, 17, SHADE), (826, 338.5, 32.5, 14, WELL)]}),
+    'switch': dict(ink=52, dark=('l1', 'r1', 'l2', 'r2'), colors=dict.fromkeys(SONY, PALE), letters='BAYX', grips=576,
+        buttons={'triangle': (486, 335, 524, 360), 'circle': (450, 318, 488, 342), 'cross': (491, 302, 529, 324), 'square': (527, 318, 565, 342),
+                 'up': (741, 299, 767, 318), 'down': (741, 280, 767, 293), 'left': (765, 287, 789, 307), 'right': (719, 287, 743, 307),
+                 'touchpad': (703, 328, 729, 345), 'ps': (616, 328, 642, 345), **both(options_share=(580, 350, 612, 371), r1_l1=(464, 385, 543, 432), r2_l2=(464, 432, 543, 495))},
+        seeds={'up': [(747, 303)], 'down': [(747, 285)]},
+        sticks={'r': (590, 275), 'l': (837, 313.5)},
+        rings={'r': [(591, 301, 47, 21.5, SHADE), (591, 301, 44.5, 19.5, (553, 306)), (590, 297, 33, 13.5, SHADE), (590, 297, 30.5, 11, WELL)],
+               'l': [(835.5, 331, 65, 32.5, SHADE), (835.5, 331, 62.5, 30.5, (786, 318)), (836, 337, 47, 20, (800, 326)), (837, 336, 34, 14.5, SHADE), (837, 336, 31.5, 12, WELL)]}),
+}
+LETTERS = {      # strokes, from -5 to 5 both ways
+    'A': [[(-4, 5), (0, -5), (4, 5)], [(-2.4, 1.6), (2.4, 1.6)]], 'X': [[(-4, -5), (4, 5)], [(4, -5), (-4, 5)]], 'Y': [[(-4, -5), (0, 0), (4, -5)], [(0, 0), (0, 5)]],
+    'B': [[(-3.2, -5), (-3.2, 5), (1.6, 5), (3.8, 3.8), (3.8, 1.2), (1.6, 0), (-3.2, 0)], [(1.6, 0), (3.3, -1.2), (3.3, -3.8), (1.4, -5), (-3.2, -5), (-3.2, 0)]],
+    'cross': [[(-5, -5), (5, 5)], [(5, -5), (-5, 5)]], 'square': [[(-5, -5), (5, -5), (5, 5), (-5, 5), (-5, -5), (5, -5)]], 'triangle': [[(0, -6), (6, 4), (-6, 4), (0, -6), (6, 4)]],
+    '+': [[(-5, 0), (5, 0)], [(0, -5), (0, 5)]], '-': [[(-5, 0), (5, 0)]],
+}
+
+
+def controller(name, src, out):
+    p = PADS[name]; pad = cut_out(next(src.glob(name + '.*'))); size = pad.size; out = out / name; out.mkdir(exist_ok=True)
+    if name == 'switch':                                     # its square button belongs on the other side, the avatar's left
+        a, b = pad.crop((608, 324, 650, 350)), pad.crop((694, 324, 736, 350)); pad.paste(b, (608, 324)); pad.paste(a, (694, 324))
     art = np.asarray(pad).astype(float); lum = art[..., :3].max(-1)
-    dark = Image.fromarray((np.clip((165 - lum) / 40, 0, 1) * 255).astype('uint8'))
-    save(keep(pad, ImageChops.multiply(stick, dark)), out / 'stick.png', (550, 250, 630, 302))
+    layer = lambda: (lambda big: (big, ImageDraw.Draw(big)))(Image.new('RGBA', (size[0] * SS, size[1] * SS)))
+    ellipse = lambda d, x, y, rx, ry, **k: d.ellipse([(x - rx) * SS, (y - ry) * SS, (x + rx) * SS, (y + ry) * SS], **k)
+    middle = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+
+    # the sticks come off, and what they covered is drawn again: the shell from both sides, and the well they stood in
+    x, y = p['sticks']['r']
+    head = lambda x, y, more=0: mask(size, lambda d, s: (d.ellipse(s(x - 31.5 - more, y - 17 - more, x + 31.5 + more, y + 11 + more), fill=255), d.ellipse(s(x - 31.5 - more, y - 11 - more, x + 31.5 + more, y + 18 + more), fill=255)))
+    neck = polygon(size, [(x - 18, y + 12), (x + 18, y + 12), (x + 16, y + 25), (x - 16, y + 25)])
+    stick = keep(pad, ImageChops.lighter(head(x, y), neck)); at = (int(x) - 40, int(y) - 25, int(x) + 40, int(y) + 27)
+    save(stick, out / 'stick.png', at)
     body = pad.copy()
-    for flip in (False, True):
-        hole = Image.new('L', size); hole.paste(mask((90, 52), lambda dr, s: dr.rectangle(s(0, 0, 90, 52), fill=255)), (546, 246))
-        body.paste((0, 0, 0, 0), mask=hole.transpose(Image.FLIP_LEFT_RIGHT) if flip else hole)
-        x = mirror(591) if flip else 591
-        e(x, 300, 45, 19, fill=INK); e(x, 301, 42.5, 16.5, fill=(236, 238, 244, 255)); e(x, 299, 34, 11.5, fill=INK); e(x, 298.5, 31.5, 9.5, fill=(38, 39, 45, 255))
-    ring = big.resize(size, Image.LANCZOS)
-    low = mask(size, lambda dr, s: dr.rectangle(s(0, 0, size[0], 306), fill=255))      # the drawing's own lower half stays
-    body.alpha_composite(keep(ring, low))
+    for side, (sx, sy) in p['sticks'].items():
+        rings = p['rings'].get(side) or [(W - r[0], *r[1:]) for r in p['rings']['r']]; well = rings[-1]
+        hole = ImageChops.lighter(head(sx, sy, 4), mask(size, lambda d, s: d.ellipse(s(well[0] - well[2], well[1] - well[3], well[0] + well[2], well[1] + well[3]), fill=255)))
+        a = np.asarray(pad).astype(float); a[..., :3] *= a[..., 3:] / 255; gone = np.asarray(hole) > 0
+        for row in np.nonzero(gone.any(1))[0]:
+            xs = np.nonzero(gone[row])[0]; x0, x1 = xs[0] - 1, xs[-1] + 1; t = (np.arange(x0, x1 + 1) - x0)[:, None] / (x1 - x0)
+            right = a[row, x1:x1 + 3].mean(0); left = right if side == 'l' and 'l' in p['rings'] else a[row, x0 - 2:x0 + 1].mean(0)      # a D-pad is beside those
+            a[row, x0:x1 + 1] = left * (1 - t) + right * t
+        a[..., :3] /= np.maximum(a[..., 3:] / 255, .01); patch = Image.fromarray(a.clip(0, 255).astype('uint8'), 'RGBA'); big, d = layer()
+        for rx, ry, w, h, c in rings:
+            if len(c) == 2: c = tuple(int(v) for v in art[c[1] - 1:c[1] + 2, (W - c[0] if side == 'l' and side not in p['rings'] else c[0]) - 1:][:, :3, :3].mean((0, 1)))
+            ellipse(d, rx, ry, w, h, fill=INK if c is SHADE else (*c, 255))
+        patch.alpha_composite(big.resize(size, Image.LANCZOS)); body.paste(patch, mask=hole)
 
-    # the mark on the touchpad and the symbols, upside down as the avatar looks at them from the other side
-    big = Image.new('RGBA', big.size); d = ImageDraw.Draw(big); lit_marks = []
-    e(672, 349, 18, 12.5, fill=INK); e(672, 349, 16, 10.8, fill=GOLD + (255,))
-    for a in (0, 180): d.pieslice([(672 - 16) * SS, (349 - 10.8) * SS, (672 + 16) * SS, (349 + 10.8) * SS], a - 90, a, fill=INK)
-    marks = big; big = Image.new('RGBA', big.size); d = ImageDraw.Draw(big)
-    def symbols(color):
-        for name, (x, y, own) in FACE.items():
-            c = color or own; w = int(1.9 * SS); p = lambda *q: [((x + a) * SS, (y - 1 + b * .68) * SS) for a, b in q]
-            if name == 'triangle': d.line(p((-6, -4), (6, -4), (0, 6), (-6, -4), (6, -4)), fill=c, width=w, joint='curve')
-            elif name == 'square': d.line(p((-5, -5), (5, -5), (5, 5), (-5, 5), (-5, -5), (5, -5)), fill=c, width=w, joint='curve')
-            elif name == 'cross': d.line(p((-5, -5), (5, 5)), fill=c, width=w); d.line(p((5, -5), (-5, 5)), fill=c, width=w)
-            else: d.ellipse([(x - 6) * SS, (y - 1 - 4.2) * SS, (x + 6) * SS, (y - 1 + 4.2) * SS], outline=c, width=w)
-    symbols(None); body.alpha_composite(marks.resize(size, Image.LANCZOS)); body.alpha_composite(big.resize(size, Image.LANCZOS))
-    save(body, out / 'pad.png', (380, 250, 964, 582))
+    # symbols and letters, upside down as the avatar looks at them from the other side
+    def symbols(color=None):
+        big, d = layer()
+        def draw(sign, box, c, k=1.0, thick=1.9):
+            x, y = middle(box); lift = 1.5
+            if sign == 'circle': d.ellipse([(x - 6) * SS, (y - lift - 4.2) * SS, (x + 6) * SS, (y - lift + 4.2) * SS], outline=c, width=int(thick * SS)); return
+            for line in LETTERS[sign]: d.line([((x - a * k) * SS, (y - lift - b * .68 * k) * SS) for a, b in line], fill=c, width=int(thick * SS), joint='curve')
+        for n, button in enumerate(('cross', 'circle', 'square', 'triangle')):
+            letters = p.get('letters'); own = p['colors'][button] if letters else p['symbols'][button]
+            draw(letters[n] if letters else button, p['buttons'][button], color or own, 1.25 if letters else 1, 2.3 if letters else 1.9)
+        if name == 'switch': draw('+', p['buttons']['options'], color or PALE, .9, 2); draw('-', p['buttons']['share'], color or PALE, .9, 2)
+        if 'badge' in p:
+            x, y, r = p['badge']; q = r * .69; ellipse(d, x, y, r, q, fill=INK); r -= 2; q -= 1.7; ellipse(d, x, y, r, q, fill=(*GOLD, 255))
+            for a in (0, 180): d.pieslice([(x - r) * SS, (y - q) * SS, (x + r) * SS, (y + q) * SS], a - 90, a, fill=INK)
+        return big.resize(size, Image.LANCZOS)
+    body.alpha_composite(symbols()); box = (376, 250, 968, 612); save(body, out / 'pad.png', box)
 
-    # every button again, lit
-    tint = Image.new('RGB', size, GOLD); td = ImageDraw.Draw(tint)
-    for x, y, c in FACE.values(): td.rectangle([x - 18, y - 13, x + 18, y + 13], fill=c)
-    td.rectangle([790, 300, 885, 358], fill=(226, 234, 255)); td.rectangle([575, 322, 768, 408], fill=(120, 175, 255))
-    t = np.asarray(tint).astype(float); v = np.clip(lum / 105, 0, 1.25)[..., None]
-    ramp = lambda lo, hi: np.clip((lum - lo) / (hi - lo), 0, 1)[..., None]
-    w = Image.fromarray((ramp(26, 48) * (1 - ramp(120, 150)) * 255)[..., 0].astype('uint8')).filter(ImageFilter.GaussianBlur(.8))      # not the ink, nor the white shell
-    w = np.asarray(w).astype(float)[..., None] / 255
-    lit = art[..., :3] * (1 - w) + np.clip(t * (.5 + .5 * v), 0, 255) * w
-    lit = Image.fromarray(np.dstack([lit, art[..., 3]]).clip(0, 255).astype('uint8'), 'RGBA')
-    buttons = Image.new('L', size)
-    for x0, y0, x1, y1 in ((552, 250, 628, 300), (447, 300, 567, 361), (551, 350, 574, 377), (576, 324, 768, 410), (464, 385, 549, 498), (655, 296, 689, 311)):
-        for a, b in ((x0, x1), (mirror(x1), mirror(x0))): buttons.paste(255, (a, y0, b, y1))
-    lit = keep(lit, ImageChops.multiply(dark.filter(ImageFilter.MaxFilter(5)), buttons)); big = Image.new('RGBA', big.size); d = ImageDraw.Draw(big); symbols((255, 255, 255)); lit.alpha_composite(big.resize(size, Image.LANCZOS))
-    lit.alpha_composite(marks.resize(size, Image.LANCZOS))
-    save(lit, out / 'lit.png', (380, 250, 964, 582))
+    # every button again, lit: what lies inside its ink line
+    clear = lambda b: Image.fromarray(np.where((lum > (32 if b in p.get('dark', ()) else p['ink'])) & (lum < (150 if b in p.get('dark', ()) else p.get('shell', 256))), 255, 0).astype('uint8')); lit = np.zeros((size[1], size[0], 4))
+    def glow(image, m, tint):
+        a = np.asarray(image).astype(float); l = a[..., :3].max(-1); w = np.asarray(m).astype(float) / 255; top = np.percentile(l[w > .5], 70)
+        c = np.array(tint) * (.45 + .55 * np.clip(l / top, 0, 1.25))[..., None]; return np.dstack([c.clip(0, 255), w * 255])
+    for button, b in p['buttons'].items():
+        m = Image.new('L', size); window = clear(button).crop(b); taken = Image.new('L', window.size)
+        spots = p.get('seeds', {}).get(button) or [middle(b)] + ([(middle(b)[0], b[1] + (b[3] - b[1]) * f) for f in (.2, .35, .65, .8)] if button[1:] in ('1', '2') else [])
+        for q in spots:
+            q = (int(q[0] - b[0]), int(q[1] - b[1])); f = window.copy()
+            if f.getpixel(q) == 255: ImageDraw.floodfill(f, q, 128); taken = ImageChops.lighter(taken, f.point(lambda v: 255 if v == 128 else 0))
+        if not taken.getbbox(): sys.exit(f'{name}: no {button} at {b}')
+        m.paste(taken.filter(ImageFilter.MaxFilter(3)), b[:2]); m = m.filter(ImageFilter.GaussianBlur(.6))
+        tint = p['colors'].get(button) or (PALE if button in ('up', 'down', 'left', 'right') else BLUE if button == 'touchpad' else GOLD); g = glow(pad, m, tint)
+        lit = np.where((g[..., 3] > lit[..., 3])[..., None], g, lit)
+    lit = Image.fromarray(lit.astype('uint8'), 'RGBA'); signs = symbols((255, 255, 255)); lit.alpha_composite(signs); save(lit, out / 'lit.png', box)
+    a = np.asarray(stick).astype(float); l = a[..., :3].max(-1); w = np.clip((l - 22) / 22, 0, 1)[..., None]; c = np.array(GOLD) * (.45 + .55 * np.clip(l / 85, 0, 1.25))[..., None]
+    save(Image.fromarray(np.dstack([a[..., :3] * (1 - w) + c.clip(0, 255) * w, a[..., 3]]).astype('uint8'), 'RGBA'), out / 'stick_lit.png', at)
+    return {'grips': p['grips'], 'stick': at[:2], 'sticks': {k: [round(a - x, 1), round(b - y, 1)] for k, (a, b) in p['sticks'].items()},
+            'buttons': p['buttons'], 'colors': {k: '#%02x%02x%02x' % v for k, v in p['colors'].items()}, 'box': box[:2]}
+
+
+def controllers(src, out):
+    maps = {name: controller(name, src, out) for name in PADS}
+    (out / 'pads.js').write_text('// Written by tools/build_pad_art.py: where everything is on each controller, in pixels of its 1344 x 756 drawing\nexport const PADS = '
+                                 + json.dumps(maps, indent=1, default=list).replace('\n   ', ' ').replace('\n  ]', ']').replace('\n  }', ' }') + ';\n')
 
 
 def robot(src, out):
@@ -196,4 +271,4 @@ def human(src, out):
 if __name__ == '__main__':
     src = Path(sys.argv[1]); out = Path(__file__).resolve().parent.parent / 'app' / 'held_pad'
     for kind in ('robot', 'human'): (out / kind).mkdir(parents=True, exist_ok=True)
-    controller(cut_out(next(src.glob('pad.*'))), out); robot(src, out / 'robot'); human(src / 'human', out / 'human')
+    controllers(src / 'pads', out); robot(src, out / 'robot'); human(src / 'human', out / 'human')
