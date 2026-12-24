@@ -235,6 +235,8 @@
       <div class="hint" id="seSt"></div>
       <div class="ed-sec">PlayStation controller, through DummyPSC</div>
       <div class="row"><label><input type="checkbox" id="padOn"> Avatar holds a controller that moves with yours</label></div>
+      <div class="row" id="padLook"><label>Hands <select id="padHands"><option value="auto">Match the model</option><option value="robot">Robot</option><option value="human">Human</option></select></label>
+        <label>Skin <input type="color" id="padSkin" value="#f1c7a5"></label><label>Size <input type="range" id="padSize" min="60" max="150" step="5" value="100" style="width:90px"></label></div>
       <div class="hint" id="padSt"></div>
       <div class="ed-sec">Counter-Strike 2 and Dota 2</div>
       <div class="hint">Adds a small file to each game, using Valve's own feature for this. Restart the game afterwards.</div>
@@ -1436,14 +1438,8 @@ function snapshotPng() { render(model); return model && model.is3D ? model.snaps
 const heldPad = (() => {
   const c = $('#pad'), g = c.getContext('2d');
   const REST = { lx: 0, ly: 0, rx: 0, ry: 0, l2: 0, r2: 0, buttons: [] };
-  const INK = '#0d0e11', DARK = '#2b2d33', MID = '#44474f', LIGHT = '#6b6f7a', GOLD = '#f6c21a';
-  const FACE = { triangle: [0, -1, '#4fd1a5'], circle: [1, 0, '#f0606a'], cross: [0, 1, '#6f9bf0'], square: [-1, 0, '#e58ad0'] };
-  const DPAD = { up: [0, -1, '#dfe6ff'], right: [1, 0, '#dfe6ff'], down: [0, 1, '#dfe6ff'], left: [-1, 0, '#dfe6ff'] };
-  // side: 1 is the right of the picture, the avatar's left hand
-  const HANDS = [{ side: 1, trigger: 'l2', bumper: 'l1', keys: DPAD }, { side: -1, trigger: 'r2', bumper: 'r1', keys: FACE }];
-  const WRIST = [128, 50];       // from the controller's middle; it is 200 wide
-  let on = false, input = REST, arms = null, loose = null, bob = 0, wrists = null;
-  const press = {}, lean = { lx: 0, ly: 0, rx: 0, ry: 0 };       // where the sticks push the controller
+  let on = false, input = REST, arms = null, loose = null, bob = 0, wrists = null, look = { hands: 'auto', skin: '#f1c7a5', size: 100 }, skin = null;
+  const press = { l1: 0, r1: 0 }, lean = { lx: 0, ly: 0, rx: 0, ry: 0 };       // where the sticks push the controller
   const ease = (from, to, dt, rate = 18) => from + (to - from) * (1 - Math.exp(-rate * dt));
 
   // The model's own forearms: { meshes: [left, right], hands: Set of meshes to hide }, or false when it has none
@@ -1481,7 +1477,7 @@ const heldPad = (() => {
     if (own) {
       let [a, b] = own.meshes.map((m) => toPixels(bone(m).elbow)); if (a[0] > b[0]) [a, b] = [b, a];
       const d = b[0] - a[0];
-      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - d * 0.17, k: d * 0.42 / 200, elbows: [a, b], own: true };
+      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 - d * 0.14, k: d * 0.39 / 200, elbows: [a, b], own: true };
     }
     if (!loose || loose.model !== model || performance.now() - loose.when > 2000) {      // reading the picture back is slow
       const src = model.is3D ? model.canvas : canvas, b = src.width && whileBare(avatarBounds);
@@ -1492,62 +1488,6 @@ const heldPad = (() => {
     const x = n.x * w, y = n.y * h, d = n.d * h;
     return { x, y, k: d * 0.44 / 200, elbows: [[x - d * 0.62, y + d * 0.55], [x + d * 0.62, y + d * 0.55]], own: false };
   }
-  const shape = (fill, line = INK, width = 3) => { g.fillStyle = fill; g.fill(); if (width) { g.strokeStyle = line; g.lineWidth = width; g.stroke(); } };
-  const oval = (x, y, rx, ry = rx) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); };
-  const box = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
-  function shade(x0, y0, x1, y1, ...colors) { const f = g.createLinearGradient(x0, y0, x1, y1); colors.forEach((color, n) => f.addColorStop(n / (colors.length - 1), color)); return f; }
-  function limb(ax, ay, ar, bx, by, br, fill, width) {  // a rounded, tapering piece from a to b
-    const n = Math.atan2(by - ay, bx - ax) + Math.PI / 2;
-    g.beginPath(); g.arc(ax, ay, ar, n, n + Math.PI); g.arc(bx, by, br, n + Math.PI, n + Math.PI * 2); g.closePath(); shape(fill, INK, width);
-  }
-  function sleeve(e, side) {     // a plain forearm, for a model without its own. e: the elbow, in the controller's units
-    const [wx, wy] = [side * WRIST[0], WRIST[1]];
-    limb(...e, 30, wx, wy, 18, shade(e[0], e[1] - 26, e[0], e[1] + 26, '#50535d', DARK));
-  }
-  function palm(side, own) {     // behind the grip, with the cuff around the wrist
-    const [wx, wy] = [side * WRIST[0], WRIST[1]];
-    limb(side * 104, 16, 24, side * 108, -36, 13, shade(0, -48, 0, 40, '#4a4d56', '#2b2d33')); limb(wx, wy, 17, side * 106, 20, 25, shade(0, -5, 0, 66, '#3b3d45', '#24262b'));
-    limb(side * 105, 16, 21, side * 108, -34, 10.5, '#34363d', 0);
-    const cuff = own ? shade(0, wy - 18, 0, wy + 18, '#ffe06a', GOLD, '#c98f0c') : MID;
-    g.save(); g.translate(wx + side * 3, wy + 5); g.rotate(side * 0.5); box(-9, -21, 18, 42, 7); shape(cuff); g.restore();
-  }
-  function light(hand, s) {      // the thumbs, sticks and buttons are on the far side. A button that's down shines over the edge
-    const { side, keys } = hand, key = s.buttons.find((b) => keys[b]); if (!key) return;
-    const x = side * 62 - keys[key][0] * 12, y = -62 + keys[key][1] * 5, f = g.createRadialGradient(x, y, 2, x, y, 34);
-    f.addColorStop(0, keys[key][2]); f.addColorStop(1, keys[key][2] + '00'); oval(x, y, 34); g.fillStyle = f; g.fill();
-  }
-  function outline() {
-    g.beginPath(); g.moveTo(-48, -43); g.lineTo(48, -43); g.bezierCurveTo(84, -48, 98, -34, 104, 4); g.bezierCurveTo(112, 48, 108, 80, 88, 80);
-    g.bezierCurveTo(68, 80, 64, 50, 46, 46); g.lineTo(-46, 46); g.bezierCurveTo(-64, 50, -68, 80, -88, 80); g.bezierCurveTo(-108, 80, -112, 48, -104, 4);
-    g.bezierCurveTo(-98, -34, -84, -48, -48, -43); g.closePath();
-  }
-  function back(s) {             // the side we see
-    for (const { side, bumper } of HANDS) {
-      const y = -63 + press[bumper] * 7; g.beginPath(); g.moveTo(side * 43, y + 2); g.quadraticCurveTo(side * 44, y, side * 50, y); g.lineTo(side * 80, y + 2);
-      g.quadraticCurveTo(side * 96, y + 6, side * 98, y + 26); g.lineTo(side * 43, y + 24); g.closePath(); shape(shade(0, y, 0, y + 24, ...(press[bumper] > 0.3 ? ['#ffe06a', GOLD] : ['#d3d7e0', '#a3a9b7'])));
-    }
-    outline(); shape(shade(0, -45, 0, 80, '#ffffff', '#e3e6ee', '#aab0c0'), INK, 4);
-    g.save(); outline(); g.clip();
-    g.beginPath(); g.moveTo(-54, -50); g.lineTo(54, -50); g.bezierCurveTo(48, -10, 58, 20, 44, 50); g.lineTo(-44, 50); g.bezierCurveTo(-58, 20, -48, -10, -54, -50); g.closePath(); shape(shade(0, -45, 0, 48, '#3a3d46', '#1b1d22'), INK, 2.5);
-    g.restore();
-    const glow = s.buttons.includes('touchpad') || s.buttons.includes('ps');
-    for (const n of [6, 4, 2]) { box(-26 - n, -31 - n, 52 + n * 2, 7 + n * 2, 3.5 + n); g.fillStyle = glow ? '#5fa0ff55' : '#5fa0ff22'; g.fill(); }
-    box(-26, -31, 52, 7, 3.5); g.fillStyle = glow ? '#e4efff' : '#7db4ff'; g.fill();
-    box(-9, -16, 18, 7, 3.5); shape('#08090b', LIGHT, 1.5);
-    oval(0, 18, 12); shape(GOLD, INK, 2.5);        // the crash test mark
-    for (const a of [0, Math.PI]) { g.beginPath(); g.moveTo(0, 18); g.arc(0, 18, 11, a, a + Math.PI / 2); g.closePath(); g.fillStyle = INK; g.fill(); }
-  }
-  function fingers(hand, s) {    // index on the shoulder button, middle on the trigger, ring and little finger around the grip
-    const { side, trigger, bumper } = hand, t = s[trigger], b = press[bumper], y = -37 + t * 8, tone = (at) => shade(0, at - 9, 0, at + 9, '#5b5f6a', '#26282e');
-    g.beginPath(); g.moveTo(side * 44, y); g.lineTo(side * 88, y); g.bezierCurveTo(side * 97, y + 8, side * 95, y + 28 - t * 6, side * 82, y + 33 - t * 8);
-    g.bezierCurveTo(side * 64, y + 35 - t * 8, side * 49, y + 28 - t * 6, side * 44, y); g.closePath();
-    shape(shade(0, y, 0, y + 32, ...(t > 0.05 ? ['#ffe06a', `rgb(${123 + 123 * t},${129 + 65 * t},${144 - 118 * t})`] : ['#a9afbd', '#7b8190'])));
-    // how far in it reaches, its height at the knuckle and at the tip, and its size
-    for (const [reach, from, to, size] of [[77, 48, 51, 8.5], [73, 28, 31, 9.5], [63, -10 + t * 3, y + 18, 9.5], [62, -44 + b * 3, -53 + b * 7, 9]]) {
-      limb(side * 113, from + 5, size + 1, side * 97, from, size, tone(from)); limb(side * 97, from, size, side * reach, to, size - 1.5, tone(to));
-      oval(side * 97, from, 3.6); shape(LIGHT, INK, 1.5);
-    }
-  }
   function draw(dt) {
     if (!on || !model || document.body.classList.contains('editing')) { wrists = null; if (c.style.display !== 'none') c.style.display = 'none'; return; }
     c.style.display = 'block';
@@ -1555,23 +1495,22 @@ const heldPad = (() => {
     if (!w || !h) return;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    const p = place(w, h), known = [...Object.keys(FACE), ...Object.keys(DPAD), 'l1', 'r1'];
-    for (const b of known) press[b] = ease(press[b] || 0, s.buttons.includes(b) ? 1 : 0, dt, 40);
-    bob = ease(bob, (s.l2 + s.r2) * 1.5 + known.reduce((n, b) => n + press[b], 0) * 1.2, dt);
+    const p = place(w, h); p.k *= look.size / 100;
+    for (const b of ['l1', 'r1']) press[b] = ease(press[b], s.buttons.includes(b) ? 1 : 0, dt, 40);
+    press.fast = 1 - Math.exp(-28 * dt);
+    bob = ease(bob, (s.l2 + s.r2) * 1.5 + s.buttons.length * 1.2, dt);
     for (const k in lean) lean[k] = ease(lean[k], k[1] === 'x' ? -s[k] : s[k], dt, 14);
     const tilt = lean.lx * 0.03 + lean.rx * 0.07, x = p.x + (lean.lx * 7 + lean.rx * 2) * p.k, y = p.y + (bob + lean.ly * 5 + lean.ry * 3) * p.k, co = Math.cos(tilt), si = Math.sin(tilt);
     const world = (lx, ly) => [x + (lx * co - ly * si) * p.k, y + (lx * si + ly * co) * p.k];
     wrists = p.own ? { model, middle: p.x, left: world(-WRIST[0], WRIST[1]), right: world(...WRIST) } : null;
-    g.save(); g.translate(x, y); g.rotate(tilt); g.scale(p.k, p.k); g.lineJoin = 'round';
+    g.save(); g.translate(x, y); g.rotate(tilt); g.scale(p.k, p.k);
     const local = ([ex, ey]) => { const dx = (ex - x) / p.k, dy = (ey - y) / p.k; return [dx * co + dy * si, dy * co - dx * si]; };
-    if (!p.own) { sleeve(local(p.elbows[0]), -1); sleeve(local(p.elbows[1]), 1); }
-    for (const hand of HANDS) palm(hand.side, p.own);
-    for (const hand of HANDS) light(hand, s);
-    back(s);
-    for (const hand of HANDS) fingers(hand, s);
+    const kind = look.hands === 'auto' ? (p.own ? 'robot' : 'human') : look.hands;
+    if (!skin || skin.of !== kind + look.skin) skin = { ...skinOf(kind, look.skin), of: kind + look.skin };
+    drawHeldPad(g, s, press, skin, { own: p.own, [-1]: local(p.elbows[0]), 1: local(p.elbows[1]) });
     g.restore();
   }
-  return { draw, bend, isOn: () => on, state: () => ({ on, input }),
+  return { draw, bend, isOn: () => on, state: () => ({ on, input, look }), dress(l) { look = { ...look, ...l }; },
     show(v) { on = !!v; if (!on) wrists = null; }, move(s) { input = s ? { ...REST, ...s } : REST; },
     hides: (mesh) => !!wrists && !bare && wrists.model === model && ownArms().hands.has(mesh),
     inFront: (mesh) => !!wrists && !bare && wrists.model === model && ownArms().meshes.includes(mesh) };
@@ -1926,6 +1865,12 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   };
   $('#seOut').onclick = () => { B.streamelementsStop(true); B.auto('streamelementsAuto', false); $('#seToken').placeholder = 'paste token'; };
   const showPad = () => { const on = $('#padOn').checked; localStorage.setItem('dummytuberPad', on ? '1' : ''); if (on !== heldPad.isOn()) { heldPad.show(on); B.padWatch(on); } live.sendPad(); };
+  const dressPad = () => {
+    const look = { hands: $('#padHands').value, skin: $('#padSkin').value, size: +$('#padSize').value };
+    localStorage.setItem('dummytuberPadLook', JSON.stringify(look)); heldPad.dress(look); live.sendPad();
+  };
+  try { const l = JSON.parse(localStorage.getItem('dummytuberPadLook')); if (l) { $('#padHands').value = l.hands; $('#padSkin').value = l.skin; $('#padSize').value = l.size; heldPad.dress(l); } } catch (e) {}
+  for (const id of ['#padHands', '#padSkin', '#padSize']) $(id).oninput = dressPad;
   $('#padOn').onchange = showPad;
   B.onPad((s) => { heldPad.move(s); live.sendPad(); });
   $('#padOn').checked = !!localStorage.getItem('dummytuberPad');
@@ -2077,7 +2022,7 @@ const live = (() => {
       loading = loading.then(load);                  // one at a time
     });
     es.addEventListener('light', (e) => { lightCfg = JSON.parse(e.data); applyLight(false); });
-    es.addEventListener('pad', (e) => { const p = JSON.parse(e.data); heldPad.show(p.on); heldPad.move(p.input); });
+    es.addEventListener('pad', (e) => { const p = JSON.parse(e.data); heldPad.show(p.on); heldPad.move(p.input); if (p.look) heldPad.dress(p.look); });
     es.addEventListener('throw', (e) => fx.add(JSON.parse(e.data)));
     es.addEventListener('frame', (e) => { pose = JSON.parse(e.data); });
     return { sendFrame() {}, sendThrow() {}, sendPad() {}, show() {
@@ -2148,6 +2093,7 @@ $('#bgMode').onchange();
 
 // ------------------------------------------------------------------ rig editor
 import { startEditor } from './rig_editor/editor.js';
+import { drawHeldPad, skinOf, WRIST } from './held_pad_art.js';
 import { VRMModel, LIGHT_PRESETS } from './three/vrm_model.js';
 import { OneEuro, faceGeometry, stabilizeBlink, makeCalib, eyeOpen, mouthOpen, poseToBody, handCurls } from './tracking/accuracy.js';
 const editorCtx = {

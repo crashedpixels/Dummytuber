@@ -23,6 +23,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `hue_main.js` | Philips Hue lights for rules |
 | `streamlabs_main.js` | YouTube Super Chats and members, and tips, through Streamlabs |
 | `streamelements_main.js` | StreamElements tips |
+| `app/held_pad_art.js` | The controller the avatar holds, and its robot and human hands |
 | `psc_main.js` | DummyPSC: live controller input for the avatar's hands, rumble and lightbar flashes |
 | `games_main.js` | Counter-Strike 2 and Dota 2 events, through Valve's Game State Integration |
 | `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
@@ -64,9 +65,13 @@ These are rule triggers too. If you signed in to Twitch before they were added, 
 In a rule's text, `{input}` is the goal's description, the poll's or prediction's title, or the winning answer when it ends. Twitch doesn't say when an ad break is over, so **Twitch ads end** goes by its announced length.
 
 ## A controller in the avatar's hands
-With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Stream integrations > Avatar holds a controller that moves with yours**. It moves with the sticks, buttons and triggers of your real PlayStation controller, in the window and in OBS. The buttons face the avatar, so viewers see the back of the controller, four fingers of each hand (index on the shoulder button, middle on the trigger), and left and right swapped as they are for someone facing you. The thumbs, sticks and buttons are out of sight: the sticks move and tilt the whole controller. A button you press glows over the top edge. A rule can show or hide it with **Avatar holds controller**.
+With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Stream integrations > Avatar holds a controller that moves with yours**. It moves with the sticks, buttons and triggers of your real PlayStation controller, in the window and in OBS. The buttons face the avatar, so viewers see the back of the controller, with left and right swapped as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press, index fingers are on the shoulder buttons and middle fingers on the triggers. A rule can show or hide it with **Avatar holds controller**.
 
-It works with any model. CrashDummyVillain's own forearms bend at the elbow to reach the controller; a 2D model of yours gets the same if its forearms and hands are art meshes called `forearm_L`, `forearm_R`, `hand_L` and `hand_R`. They should hang down while the model is at rest. Other models get a separate pair of arms in front.
+- **Hands:** a robot's, in CrashDummyVillain's style, or a human's. **Match the model** gives CrashDummyVillain robot hands and other models human ones.
+- **Skin:** the color of the human hands and arms.
+- **Size** makes the controller and hands bigger or smaller.
+
+It works with any model. CrashDummyVillain's own forearms bend at the elbow to reach the controller. A 2D model of yours gets the same if its forearms and hands are art meshes called `forearm_L`, `forearm_R`, `hand_L` and `hand_R`, and its arms hang down when it's at rest. Other models get a separate pair of arms in front.
 
 Rules can also use **Controller: rumble** and **Controller: flash light**. DummyPSC puts your lightbar color back afterwards. If rumble is switched off there, it stays off.
 
