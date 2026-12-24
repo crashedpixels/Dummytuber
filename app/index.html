@@ -1439,7 +1439,7 @@ const heldPad = (() => {
   const c = $('#pad'), g = c.getContext('2d');
   const REST = { lx: 0, ly: 0, rx: 0, ry: 0, l2: 0, r2: 0, buttons: [] };
   let on = false, input = REST, arms = null, loose = null, bob = 0, wrists = null, look = { hands: 'auto', skin: '#f1c7a5', size: 100 }, skin = null;
-  const press = { l1: 0, r1: 0 }, lean = { lx: 0, ly: 0, rx: 0, ry: 0 };       // where the sticks push the controller
+  const press = { l1: 0, r1: 0, l2: 0, r2: 0 }, FRAME = 0.045, waited = {}, lean = { lx: 0, ly: 0, rx: 0, ry: 0 };       // where the sticks push the controller
   const ease = (from, to, dt, rate = 18) => from + (to - from) * (1 - Math.exp(-rate * dt));
 
   // The model's own forearms: { meshes: [left, right], hands: Set of meshes to hide }, or false when it has none
@@ -1486,18 +1486,18 @@ const heldPad = (() => {
     }
     const n = loose.now; for (const k of ['x', 'y', 'd']) n[k] = ease(n[k], loose[k], 1 / 60, 4);
     const x = n.x * w, y = n.y * h, d = n.d * h;
-    return { x, y, k: d * 0.33 / 200, elbows: [[x - d * 0.72, y + d * 0.3], [x + d * 0.72, y + d * 0.3]], own: false };
+    return { x, y, k: d * 0.33 / 200, elbows: [[x - d * 0.46, y + d * 0.42], [x + d * 0.46, y + d * 0.42]], own: false };
   }
   // Drawing the hands takes a while, so the finished picture is kept and only drawn again when an input or the arms changed.
   // It's made for a slightly larger size, in steps, so breathing doesn't need a new one.
   const kept = document.createElement('canvas'), kg = kept.getContext('2d'); let keptKey = '';
   function picture(p, kind, elbows, scale) {
     const step = (v, n) => Math.round(v * n) / n, s = { buttons: input.buttons }, size = Math.ceil(scale * 8) / 8;
-    for (const k of ['lx', 'ly', 'rx', 'ry', 'l2', 'r2']) s[k] = step(input[k], 12);
+    for (const k of ['lx', 'ly', 'rx', 'ry']) s[k] = step(input[k], 12);
     for (const n of [-1, 1]) if (elbows.own) elbows[n] = [n * 370, 104]; else elbows[n] = elbows[n].map((v) => step(v, 0.2));
     const left = elbows.own ? -245 : Math.min(-245, elbows[-1][0] - 60), right = elbows.own ? 245 : Math.max(245, elbows[1][0] + 60), top = -105, low = elbows.own ? 120 : Math.max(120, elbows[-1][1] + 60, elbows[1][1] + 60);
     const thumbs = [press.thumb1, press['thumb-1']].map((t) => t && t.map((v) => step(v, 2)));
-    const key = JSON.stringify([kind, look.skin, size, s, elbows, step(press.l1, 12), step(press.r1, 12), thumbs]);
+    const key = JSON.stringify([kind, look.skin, size, s, elbows, press.l1, press.r1, press.l2, press.r2, thumbs]);
     if (key !== keptKey) {
       keptKey = key; kept.width = Math.ceil((right - left) * size); kept.height = Math.ceil((low - top) * size);
       kg.setTransform(size, 0, 0, size, -left * size, -top * size); drawHeldPad(kg, s, press, skin, elbows);
@@ -1513,11 +1513,16 @@ const heldPad = (() => {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const p = place(w, h); p.k *= look.size / 100;
     if (!(p.k > 0.01)) { wrists = null; return; }      // the model isn't laid out yet
-    for (const b of ['l1', 'r1']) press[b] = ease(press[b], s.buttons.includes(b) ? 1 : 0, dt, 40);
+    for (const b in press) {     // 0 idle, 1 pressing, 2 holding: one frame at a time, there and back
+      if (b.length > 2) continue;                      // the thumbs glide
+      const to = b[1] === '1' ? (s.buttons.includes(b) ? 2 : 0) : s[b] > 0.6 ? 2 : s[b] > 0.08 ? 1 : 0;
+      waited[b] = (waited[b] || 0) + dt;
+      if (to !== press[b] && waited[b] >= FRAME) { press[b] += Math.sign(to - press[b]); waited[b] = 0; }
+    }
     press.fast = 1 - Math.exp(-28 * dt);
     bob = ease(bob, (s.l2 + s.r2) * 1.5 + s.buttons.length * 1.2, dt);
     for (const k in lean) lean[k] = ease(lean[k], k[1] === 'x' ? -s[k] : s[k], dt, 14);
-    const tilt = lean.lx * 0.03 + lean.rx * 0.07, x = p.x + (lean.lx * 7 + lean.rx * 2) * p.k, y = p.y + (bob + lean.ly * 5 + lean.ry * 3) * p.k, co = Math.cos(tilt), si = Math.sin(tilt);
+    const tilt = lean.lx * 0.03 + lean.rx * 0.07, x = p.x + (lean.lx * 7 + lean.rx * 2) * p.k, y = p.y + (bob - lean.ly * 5 - lean.ry * 3) * p.k, co = Math.cos(tilt), si = Math.sin(tilt);
     const world = (lx, ly) => [x + (lx * co - ly * si) * p.k, y + (lx * si + ly * co) * p.k];
     wrists = p.own ? { model, middle: p.x, left: world(-WRIST[0], WRIST[1]), right: world(...WRIST) } : null;
     g.save(); g.translate(x, y); g.rotate(tilt); g.scale(p.k, p.k);
