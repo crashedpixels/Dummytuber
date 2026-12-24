@@ -4,8 +4,8 @@
 // Fingers are whole and turn at the knuckle. The base of the thumb moves along, and its tip always points inward.
 // side: 1 is the right of the picture, the avatar's left hand. keys: the buttons of its thumb, by where they are for that hand
 const HANDS = [
-  { side: 1, stick: 'l', trigger: 'l2', bumper: 'l1', click: 'l3', keys: { left: 'outer', down: 'top', right: 'inner', up: 'bottom' } },
-  { side: -1, stick: 'r', trigger: 'r2', bumper: 'r1', click: 'r3', keys: { circle: 'outer', cross: 'top', square: 'inner', triangle: 'bottom' } },
+  { side: 1, stick: 'l', trigger: 'l2', bumper: 'l1', click: 'l3', keys: { left: 'outer', down: 'top', right: 'inner', up: 'bottom', share: 'menu' } },
+  { side: -1, stick: 'r', trigger: 'r2', bumper: 'r1', click: 'r3', keys: { circle: 'outer', cross: 'top', square: 'inner', triangle: 'bottom', options: 'menu' } },
 ];
 const MIDDLE = [672, 380], PER_UNIT = 2.16, WIDE = 1344;       // the controller is about 270 units wide, with its middle at 0, 0
 const WRIST = [268, 420], KNUCKLE = [440, 270], BOLT = [433.5, 292];      // the thumb turns on its knuckle, just above the bolt
@@ -25,20 +25,21 @@ const PARTS = {
 const SPOTS = {                 // buttons, where they are on the left side; the avatar looks at them from the other side
   triangle: [505, 347], circle: [468, 330], cross: [510, 313], square: [545, 330],
   up: [508, 343], down: [508, 318], left: [481, 330], right: [535, 330],
+  options: [562, 363], share: [562, 363],
 };
 // The robot's thumb on each button: how far its tip lies past the button, its angle, its length, and how far its base moves
-const THUMB = { bottom: [28, 5, 0.66, 80, -20, 20], top: [28, 4, 0.55, 80, -20, 16], inner: [16, 2, 0.5, 82, -16, 16], outer: [32, 5, 0.66, 74, -38, 12] };
+const THUMB = { bottom: [28, 5, 0.66, 80, -20, 20], top: [28, 4, 0.55, 80, -20, 16], inner: [16, 2, 0.5, 82, -16, 16], outer: [32, 5, 0.66, 74, -38, 12], menu: [12, 4, 0.6, 90, -4, 18] };
 // The base bends out of the hand: still below BEND[1], moved all the way above BEND[0], and in between by thin strips
 const BEND = [300, 342];
 // Where the human thumb's tip is in each of its pictures, and how far it lies past the button. In between, the nearest picture is bent
 const TIPS = { onstick: [601, 240], top: [536, 311], inner: [556, 324], bottom: [563, 336] };
-const PAST = { top: [26, -1], inner: [14, -3], bottom: [30, 5], outer: [30, 4] };
+const PAST = { top: [26, -1], inner: [14, -3], bottom: [30, 5], outer: [30, 4], menu: [12, 2] };
 const COLORS = { triangle: '#3fd6a4', circle: '#ff5d6c', cross: '#6c9cff', square: '#f08ad8' };
 // The robot's index finger on the shoulder button and the middle one on the trigger: how far up from the ring finger, and how far
-// they turn down when idle, pressing and holding
-const RING = [384, 515], INDEX_UP = 115, LONG_UP = 59, INDEX_PRESS = [0.24, 0.275, 0.31], LONG_PRESS = [0.15, 0.185, 0.22];
+// they turn down when idle, pressing and holding: lifted off the button, and closing up onto it
+const RING = [384, 515], INDEX_UP = 115, LONG_UP = 59, INDEX_PRESS = [0.31, 0.26, 0.21], LONG_PRESS = [0.23, 0.18, 0.13];
 // The human's: how far the index finger turns down, and how far the middle finger's tip goes down
-const TURN = [0.02, 0.045, 0.07], DIP = [0, 4, 8], INDEX_ROOT = [365, 388], CURL = { long: 170, angle: 0.35, from: 0.14, to: -0.6 };
+const TURN = [0.075, 0.04, 0], DIP = [8, 3, -4], INDEX_ROOT = [365, 388], CURL = { long: 170, angle: 0.35, from: 0.14, to: -0.6 };
 
 const loaded = {};
 // The pictures of one kind of hand and the controller, or null while they load
@@ -126,16 +127,15 @@ export function drawHeldPad(g, s, press, art, elbows) {
   g.save(); if (!robot) { g.beginPath(); g.rect(0, 0, WIDE, 564); g.clip(); } put(art.pad); g.restore();      // the human hand covers the ends of the grips
   if (has('touchpad')) lit(578, 325, 766, 408);
   if (has('ps')) { lit(656, 297, 688, 310); g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = '#9cc8ff90'; g.beginPath(); g.ellipse(672, 427, 78, 8, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
-  if (has('options')) lit(551, 350, 574, 377);
-  if (has('share')) lit(770, 350, 793, 377);
   each((hand) => {              // lights are looked up on their own side, so the mirrored side is turned back for them
     const turn = (fn) => { g.save(); if (hand.side > 0) { g.translate(WIDE, 0); g.scale(-1, 1); } fn(); g.restore(); };
     const area = (x0, x1) => (hand.side > 0 ? [WIDE - x1, WIDE - x0] : [x0, x1]);
     for (const b of Object.keys(hand.keys)) if (has(b)) {
-      const [x, y] = SPOTS[b], color = COLORS[b] || '#dfe8ff', f = g.createRadialGradient(x, y, 4, x, y, 44);
-      f.addColorStop(0, color); f.addColorStop(1, color + '00'); g.fillStyle = f; g.beginPath(); g.ellipse(x, y, 44, 34, 0, 0, Math.PI * 2); g.fill();
+      const [x, y] = SPOTS[b], color = COLORS[b] || '#dfe8ff', r = hand.keys[b] === 'menu' ? 27 : 44, f = g.createRadialGradient(x, y, 4, x, y, r);
+      f.addColorStop(0, color); f.addColorStop(1, color + '00'); g.fillStyle = f; g.beginPath(); g.ellipse(x, y, r, r * 0.77, 0, 0, Math.PI * 2); g.fill();
       const [a, c] = area(x - 18, x + 18); g.save(); if (COLORS[b]) { g.beginPath(); g.ellipse(x, y, 17, 10.5, 0, 0, Math.PI * 2); g.clip(); }
-      turn(() => lit(a, y - 12, c, y + 12, 1)); g.restore();
+      if (hand.keys[b] === 'menu') { const [l, m] = area(551, 574); turn(() => lit(l, 350, m, 377)); } else turn(() => lit(a, y - 12, c, y + 12, 1));
+      g.restore();
     }
     const [a, c] = area(465, 548), trigger = press[hand.trigger] || 0, bumper = press[hand.bumper] || 0;
     if (trigger) turn(() => lit(a, 430, c, 497, 0, 1, trigger / 2));
