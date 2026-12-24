@@ -36,7 +36,7 @@ const PAST = { top: [26, -1], inner: [14, -3], bottom: [30, 5], outer: [30, 4] }
 const COLORS = { triangle: '#3fd6a4', circle: '#ff5d6c', cross: '#6c9cff', square: '#f08ad8' };
 // The robot's index finger on the shoulder button and the middle one on the trigger: how far up from the ring finger, and how far
 // they turn down when idle, pressing and holding
-const RING = [384, 515], INDEX_UP = 119, LONG_UP = 61, PRESS = [0.07, 0.105, 0.14];
+const RING = [384, 515], INDEX_UP = 115, LONG_UP = 59, INDEX_PRESS = [0.24, 0.275, 0.31], LONG_PRESS = [0.15, 0.185, 0.22];
 // The human's: how far the index finger turns down, and how far the middle finger's tip goes down
 const TURN = [0.02, 0.045, 0.07], DIP = [0, 4, 8], INDEX_ROOT = [365, 388], CURL = { long: 170, angle: 0.35, from: 0.14, to: -0.6 };
 
@@ -160,8 +160,8 @@ export function drawHeldPad(g, s, press, art, elbows) {
     g.save(); g.translate(t[4], t[5]); g.beginPath(); g.arc(...BOLT, 18, 0, Math.PI * 2); g.clip(); put(art.hand); g.restore();
     g.fillStyle = '#2b2c31'; g.beginPath(); g.arc(joint[0], joint[1], 24 * size, 0, Math.PI * 2); g.fill();      // the round joint, so no gap shows when it bends
     part(art.thumb2, joint, t, size);
-    for (const [up, b] of [[3], [LONG_UP, hand.trigger], [INDEX_UP, hand.bumper]]) {
-      g.save(); g.translate(RING[0], RING[1] - up); if (b) g.rotate(PRESS[press[b] || 0]); g.scale(1.02, 1.15); g.translate(-RING[0], -RING[1] - 4); put(art.finger); g.restore();
+    for (const [up, b, turns] of [[3], [LONG_UP, hand.trigger, LONG_PRESS], [INDEX_UP, hand.bumper, INDEX_PRESS]]) {
+      g.save(); g.translate(RING[0], RING[1] - up); if (b) g.rotate(turns[press[b] || 0]); g.scale(1.02, 1.15); g.translate(-RING[0], -RING[1] - 4); put(art.finger); g.restore();
     }
   }
 
