@@ -4,14 +4,15 @@
     build_pad_art.py SOURCES
 
 SOURCES holds pad (controller alone), hand (hands without thumb, index and middle finger), thumb (its loose parts) and
-whole (everything together, for the index finger and the forearm), all drawn at 1344 x 756 in the same place. Only the left half is used for hands:
-held_pad_art.js mirrors it. Needs numpy and Pillow. The app doesn't use this script, only its pictures.
+whole (everything together, for the forearm), all drawn at 1344 x 756 in the same place. Only the left half is used for hands:
+held_pad.js mirrors it.
+SOURCES/human holds the same in purple: hand, and top, low and two with the thumbs on different buttons and a stick. Needs numpy and Pillow. The app doesn't use this script, only its pictures.
 """
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 INK = (12, 11, 13, 255)
 SS = 4                                                       # shapes are drawn larger, then made smaller, for smooth edges
@@ -135,8 +136,8 @@ def controller(pad, out):
 def robot(src, out):
     hand, thumb, whole = (yellow(cut_out(next(src.glob(n + '.*')))) for n in ('hand', 'thumb', 'whole')); size = hand.size
     save(hand, out / 'hand.png', (246, 238, 556, 584))
-    # the whole index finger, along the middle of the ink around it
-    save(outlined(whole, smooth([(368, 390), (377, 380), (390, 378), (400, 379), (412, 378), (426, 380), (440, 390), (455, 401), (460, 409), (472, 410), (490, 414), (510, 419), (520, 425), (528, 424), (545, 424), (562, 429), (574, 438), (578, 450), (574, 462), (564, 469), (545, 471), (526, 471), (514, 467), (502, 469), (480, 465), (462, 461), (450, 456), (438, 456), (429, 456), (416, 450), (400, 441), (386, 429), (391, 422), (381, 419), (371, 411), (366, 401)])), out / 'finger.png', (360, 372, 585, 477))
+    # the whole ring finger, along the middle of the ink around it. The index and middle finger are copies of it, so all four match
+    save(outlined(hand, smooth([(367, 505), (372, 499), (382, 498), (391, 502), (397, 497), (404, 494), (412, 493), (430, 497), (450, 501), (470, 505), (476, 508), (481, 504), (488, 500), (505, 493), (520, 487), (532, 483), (541, 486), (547, 494), (547, 504), (541, 514), (528, 524), (506, 536), (492, 545), (484, 544), (478, 546), (468, 547), (455, 546), (430, 542), (400, 537), (393, 533), (390, 530), (380, 530), (370, 524), (366, 515)])), out / 'finger.png', (355, 470, 560, 560))
     save(keep(thumb, polygon(size, [(398, 215), (486, 215), (486, 300), (470, 312), (425, 312), (412, 292), (398, 284)])), out / 'thumb1.png', (395, 215, 489, 312))
     save(keep(thumb, polygon(size, [(487, 200), (612, 200), (612, 285), (500, 285), (487, 272)])), out / 'thumb2.png', (484, 205, 610, 282))
     arm = polygon(size, [(0, 330), (285, 326), (295, 345), (272, 352), (262, 380), (262, 460), (276, 490), (296, 500), (290, 522), (0, 600)])
@@ -147,7 +148,50 @@ def robot(src, out):
     save(solid, out / 'arm.png', (0, 322, 300, 592))
 
 
+PLUM = (40, 30, 46, 255)                                      # the ink of the human hands
+
+
+def skin(path, flip=False, green=False):
+    """Only the purple hand and arm out of a drawing, with a clean outline of its own. green: nothing but the hand is in it."""
+    im = Image.open(path).convert('RGB'); im = ImageOps.mirror(im) if flip else im
+    a = np.asarray(im).astype(int); size = im.size
+    m = Image.fromarray((((a[..., 2] - a[..., 1] > 24) & (a[..., 0] > 80)) * 255).astype('uint8'))
+    m.paste(0, (size[0] // 2, 0, *size))
+    shut = ImageOps.expand(m.filter(ImageFilter.MaxFilter(7)), 1, 0); ImageDraw.floodfill(shut, (0, 0), 128)      # ink lines inside the hand belong to it
+    inside = shut.crop((1, 1, size[0] + 1, size[1] + 1)).point(lambda v: 0 if v == 128 else 255).filter(ImageFilter.MinFilter(7))
+    ImageDraw.floodfill(inside, (320, 420), 200); inside = inside.point(lambda v: 255 if v == 200 else 0)      # the hand itself, without specks elsewhere
+    big = lambda t: inside.resize((size[0] * SS, size[1] * SS), Image.BICUBIC).filter(ImageFilter.GaussianBlur(SS * 2.2)).point(lambda v: 255 if v > t else 0)
+    fill = big(128); ring = fill.resize((size[0] * 2, size[1] * 2)).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(1.5)).point(lambda v: min(255, max(0, (v - 90) * 4)))
+    inner = fill.resize((size[0] * 2, size[1] * 2)).filter(ImageFilter.MinFilter(3)).resize(size, Image.LANCZOS)
+    out = Image.new('RGBA', size, PLUM); out.paste(im, mask=inner); out.putalpha(ring.resize(size, Image.LANCZOS)); return out
+
+
+def ramp(size, a, b, down=True):
+    """A mask from nothing at a to everything at b, along y or x."""
+    n = np.arange(size[1] if down else size[0]); v = np.clip((n - a) / (b - a), 0, 1)
+    v = np.repeat(v[:, None], size[0], 1) if down else np.repeat(v[None], size[1], 0)
+    return Image.fromarray((v * 255).astype('uint8'))
+
+
+def human(src, out):
+    """All in purple: held_pad.js gives it the chosen skin tone."""
+    whole, top, low = skin(src / 'hand.jpg'), skin(src / 'top.jpg'), skin(src / 'low.jpg')
+    inner, stick = skin(src / 'two.jpg'), skin(src / 'two.jpg', True); size = whole.size
+    wrist = ramp(size, 258, 284, False)
+    body = inner.copy(); body.paste(whole, mask=ImageChops.lighter(ImageChops.darker(ramp(size, 410, 418, False), ramp(size, 388, 396)), ramp(size, 470, 490)))
+    body = keep(body, ramp(size, 357, 362)); closed = body.copy(); closed.paste(whole, mask=ImageOps.invert(ramp(size, 290, 320, False)))
+    save(keep(body, wrist), out / 'hand.png', (246, 350, 590, 584)); save(keep(closed, ImageChops.lighter(ramp(size, 357, 362), ImageOps.invert(ramp(size, 272, 290, False)))), out / 'hand_closed.png', (240, 325, 590, 584))
+    for name, im in (('stick', stick), ('top', top), ('inner', inner), ('bottom', low)):
+        save(keep(keep(im, ImageOps.invert(ramp(size, 366, 386))), wrist), out / f'thumb_{name}.png', (250, 195, 625, 390))
+    finger = outlined(top, smooth([(428, 386), (450, 398), (470, 408), (495, 416), (515, 424), (526, 437), (525, 453), (514, 464), (498, 465), (480, 458), (455, 446), (430, 436), (405, 426), (385, 414), (368, 402), (350, 392), (355, 375), (380, 365), (405, 368)]))
+    save(keep(finger, ramp(size, 366, 408, False)), out / 'finger.png', (345, 355, 535, 475))
+    end = mask(size, lambda d, s: d.rounded_rectangle(s(4, 300, 420, 620), 90 * SS, fill=255))
+    arm = keep(top, ImageChops.multiply(end, ImageOps.invert(ramp(size, 284, 292, False)))); shape = arm.getchannel('A')
+    line = ImageChops.subtract(shape, shape.filter(ImageFilter.MinFilter(7))); line.paste(0, (120, 0, *size)); arm.paste(PLUM, mask=line); arm.putalpha(shape)
+    save(arm, out / 'arm.png', (0, 322, 300, 592))
+
+
 if __name__ == '__main__':
     src = Path(sys.argv[1]); out = Path(__file__).resolve().parent.parent / 'app' / 'held_pad'
-    (out / 'robot').mkdir(parents=True, exist_ok=True)
-    controller(cut_out(next(src.glob('pad.*'))), out); robot(src, out / 'robot')
+    for kind in ('robot', 'human'): (out / kind).mkdir(parents=True, exist_ok=True)
+    controller(cut_out(next(src.glob('pad.*'))), out); robot(src, out / 'robot'); human(src / 'human', out / 'human')
