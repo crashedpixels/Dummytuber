@@ -12,7 +12,7 @@ const HANDS = [
 ];
 const MIDDLE = [672, 380], PER_UNIT = 2.16, WIDE = 1344;       // the controller is about 270 units wide, with its middle at 0, 0
 const WRIST = [268, 420], KNUCKLE = [440, 270], BOLT = [433.5, 292];      // the thumb turns on its knuckle, just above the bolt
-export const WRIST_AT = [(MIDDLE[0] - WRIST[0]) / PER_UNIT, (WRIST[1] - MIDDLE[1]) / PER_UNIT];
+export const CUFF_AT = [(MIDDLE[0] - 312) / PER_UNIT, (446 - MIDDLE[1]) / PER_UNIT];      // where the end of the model's own forearm goes, tucked into the hand
 // picture: [file, x, y, and the two joints it lies between]
 const PARTS = {
   robot: {
@@ -80,6 +80,28 @@ export function tinted(art, tone) {
   }
 }
 
+// The light on the PlayStation controllers is painted blue. This gives it the color of the real one; none: as painted
+const LIGHT = { ps4: [578, 406, 766, 452], ps5: [554, 318, 792, 412] };
+export function lightUp(pad, name, color) {
+  const box = LIGHT[name], tone = /^#[0-9a-f]{6}$/i.test(color) ? color : '';
+  if (!box || (pad.tone || '') === tone) return;
+  pad.tone = tone;
+  const T = tone && [1, 3, 5].map((i) => parseInt(tone.slice(i, i + 2), 16)), off = 44;      // off: the dark plastic when it's out
+  for (const p of [pad.pad, pad.lit]) {
+    if (!tone) { p.painted = null; continue; }
+    const c = p.painted = document.createElement('canvas'); c.width = p.image.width; c.height = p.image.height;
+    const q = c.getContext('2d'); q.drawImage(p.image, 0, 0);
+    const x = Math.max(0, box[0] - p.x), y = Math.max(0, box[1] - p.y), w = Math.min(c.width - x, box[2] - box[0]), h = Math.min(c.height - y, box[3] - box[1]); if (w <= 0 || h <= 0) continue;
+    const d = q.getImageData(x, y, w, h), v = d.data;
+    for (let i = 0; i < v.length; i += 4) {
+      const blue = smooth((v[i + 2] - v[i] - 28) / 50); if (!blue) continue;
+      const bright = v[i + 2] / 255, glow = v[i + 1] / 255 * 0.2 * Math.max(...T) / 255;      // the middle glows
+      for (let n = 0; n < 3; n++) { const t = Math.max(off, T[n]) * bright; v[i + n] = lerp(v[i + n], t + (255 - t) * glow * bright, blue); }
+    }
+    q.putImageData(d, x, y);
+  }
+}
+
 const lerp = (a, b, t) => a + (b - a) * t, smooth = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
 export function drawHeldPad(g, s, press, art, elbows, pad) {
   const { map } = pad, { buttons, colors } = map;
@@ -91,7 +113,7 @@ export function drawHeldPad(g, s, press, art, elbows, pad) {
   }
   function lit(button, alpha = 1) {
     const [x0, y0, x1, y1] = buttons[button], w = x1 - x0, h = y1 - y0;
-    g.save(); g.globalAlpha = alpha; g.drawImage(pad.lit.image, x0 - pad.lit.x, y0 - pad.lit.y, w, h, x0, y0, w, h); g.restore();
+    g.save(); g.globalAlpha = alpha; g.drawImage(pad.lit.painted || pad.lit.image, x0 - pad.lit.x, y0 - pad.lit.y, w, h, x0, y0, w, h); g.restore();
   }
   function bentHand(p, dx, dy) {
     const strip = (y0, y1, w) => g.drawImage(p.image, 0, y0 - p.y, p.image.width, y1 - y0, p.x + dx * w, y0 + dy * w, p.image.width, y1 - y0);
