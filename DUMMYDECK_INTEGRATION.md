@@ -33,6 +33,7 @@ DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) c
   - `{type:"reaction", name}`, where name is bonk, nod, shake, wave, laugh or spin_eyes
   - `{type:"throw", item?, count?, how?}`, which throws things at the avatar, or drops them on it with `how:"drop"`: one or more emoji or chat emote names to choose from (anything else, such as `random`, picks from a list), up to 30 at once
   - `{type:"frame", name}`, where name is face, upper or full
+  - `{type:"controller", mode?}`, which shows or hides the controller in the avatar's hands (`_state` and `/api/state` tell which, as `controller`), `{type:"controller_rumble", strength?, seconds?}` and `{type:"controller_flash", color, seconds?}`. All three need DummyPSC
   - `{type:"hue_flash", light?, color?, seconds?}`, `{type:"hue_set", light?, color?, brightness?, seconds?}` and `{type:"hue_scene", scene, seconds?}`, once a Hue Bridge is paired. DummyDeck has its own Philips Hue integration, so its pads don't use these
   - `{type:"motion", name}`, where name is tour, sway, look, talk or stop
   - `{type:"param", id, value, seconds?}` and `{type:"unpin"}`
