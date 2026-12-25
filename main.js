@@ -198,6 +198,11 @@ function createWindow(query = '') {
   win.on('closed', () => obsPlugin.close());                  // its hidden windows must not keep the app open
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\/(?!127\.0\.0\.1)/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
 }
+function installObsPlugin() {
+  const r = obsPlugin.install();
+  if (win && !win.isDestroyed()) win.webContents.send('obsPlugin:panels', obsPlugin.panels());      // so the OBS section shows it's there
+  return r;
+}
 function menu() {
   const isMac = process.platform === 'darwin';
   const tpl = [
@@ -205,6 +210,7 @@ function menu() {
     { label: 'File', submenu: [
       { label: 'Open exports folder (VTube Studio zip)', click: () => shell.openPath(path.join(DATA, 'exports')) },
       { label: 'Open data folder', click: () => shell.openPath(DATA) },
+      ...(process.platform === 'linux' ? [{ label: 'Install OBS plugin…', click: () => { const r = installObsPlugin(); dialog.showMessageBox(win, { type: r.ok ? 'info' : 'error', message: r.ok ? 'OBS plugin installed' : 'Could not install the OBS plugin', detail: r.message || r.error }); } }] : []),
       { label: 'Install Elgato Stream Deck plugin…', click: () => installStreamDeck().then((r) => { if (!r.ok) dialog.showMessageBox(win, { type: 'error', message: 'Could not open the Stream Deck plugin', detail: r.error }); }) },
       { type: 'separator' },
       { label: 'Reset model and rig project to the original…', click: async () => {
@@ -264,7 +270,7 @@ app.whenReady().then(async () => {
   obsPlugin.init({ userData: app.getPath('userData'), port: PORT, runAction: (action) => runInPage(action, true),
     onPanels: (n) => { if (win && !win.isDestroyed()) win.webContents.send('obsPlugin:panels', n); } });
   ipcMain.handle('obsPlugin:state', () => ({ ...obsPlugin.state(), panels: obsPlugin.panels() }));
-  ipcMain.handle('obsPlugin:install', () => obsPlugin.install());
+  ipcMain.handle('obsPlugin:install', installObsPlugin);
   ipcMain.handle('obsPlugin:remove', () => obsPlugin.remove());
   ipcMain.on('obsPlugin:panel', (_e, content) => obsPlugin.showPanel(content));
   integrations.init({

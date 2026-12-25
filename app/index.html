@@ -165,6 +165,22 @@
   </details>
 
   <details open>
+    <summary>OBS</summary>
+    <div id="obsPlug" style="display:none">
+      <div class="ed-sec">Plugin</div>
+      <div class="row"><button id="plugGo">Install OBS plugin</button><button id="plugOut">Remove</button></div>
+      <div class="hint">Adds the avatar to the + menu in OBS (DummyTuber avatar) and a Dummy panel under Docks. Works with the normal OBS and the Flatpak, version 30 or newer.</div>
+      <div class="hint" id="plugSt"></div>
+    </div>
+    <div id="obsBox" style="display:none">
+      <div class="ed-sec">Browser source</div>
+      <div class="row"><input id="obsUrl" size="26" readonly><button id="obsCopy">Copy</button></div>
+      <div class="hint">In OBS, add a Browser source with this address. It shows the avatar on a transparent background, so no green screen is needed. Keep DummyTuber open.</div>
+      <div class="hint" id="obsSt"></div>
+    </div>
+  </details>
+
+  <details open>
     <summary>Tracking</summary>
     <div class="ed-sec">Webcam</div>
     <div class="row">
@@ -284,18 +300,6 @@
       <input id="bgColor" type="color" value="#3b4252">
     </div>
     <div class="row hint">Drag to move, scroll to zoom, double-click to reset. <kbd>H</kbd> hides this panel (for OBS window capture).</div>
-    <div id="obsPlug" style="display:none">
-      <div class="ed-sec">OBS plugin</div>
-      <div class="row"><button id="plugGo">Install</button><button id="plugOut">Remove</button></div>
-      <div class="hint">Adds the avatar to the + menu in OBS (DummyTuber avatar) and a Dummy panel under Docks. Works with the normal OBS and the Flatpak, version 30 or newer.</div>
-      <div class="hint" id="plugSt"></div>
-    </div>
-    <div id="obsBox" style="display:none">
-      <div class="ed-sec">OBS browser source</div>
-      <div class="row"><input id="obsUrl" size="26" readonly><button id="obsCopy">Copy</button></div>
-      <div class="hint">In OBS, add a Browser source with this address. It shows the avatar on a transparent background, so no green screen is needed. Keep DummyTuber open.</div>
-      <div class="hint" id="obsSt"></div>
-    </div>
   </details>
 
   <details>
@@ -2084,7 +2088,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     const plug = async (said) => {
       const s = await P.state(); $('#obsPlug').style.display = s.supported ? 'block' : 'none';
       const inst = (s.places || []).filter((p) => p.installed);
-      $('#plugGo').textContent = inst.length ? 'Install again' : 'Install'; $('#plugOut').style.display = inst.length ? '' : 'none';
+      $('#plugGo').textContent = inst.length ? 'Install again' : 'Install OBS plugin'; $('#plugOut').style.display = inst.length ? '' : 'none';
       $('#plugSt').textContent = said || (s.panels ? 'Connected to OBS.' : inst.length ? `Installed in ${inst.map((p) => p.name).join(' and ')}. OBS isn't connected.` : s.places && s.places.length ? `Found ${s.places.map((p) => p.name).join(' and ')}.` : "Couldn't find OBS on this PC.");
     };
     $('#plugGo').onclick = () => P.install().then((r) => plug(r.ok ? r.message : r.error));
