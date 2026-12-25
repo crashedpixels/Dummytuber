@@ -30,8 +30,20 @@ jobs:
           path: obs_plugin/dist/dummytuber.so
           if-no-files-found: error
 
-  build:
+  obs-plugin-check:
     needs: obs-plugin
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: obs-plugin
+          path: obs_plugin/dist
+      - run: sudo apt-get update && sudo apt-get install -y obs-studio xvfb dbus-x11
+      - run: obs_plugin/check.sh
+
+  build:
+    needs: [obs-plugin, obs-plugin-check]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -19,7 +19,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `kinect_main.js`, `tools/kinect_tracker.py` | Xbox Kinect v1 / v2 body tracking: the Python helper reads the skeleton (Windows SDKs, OpenNI2 + NiTE2, or a demo) and the manager turns it into body data. Setup: `KINECT.md` |
 | `sidecar.js` | Starts DummyTuber's Python helpers and reads their JSON-line output |
 | `obs_output.js` | The OBS browser source: passes each finished pose from the window to the page OBS opens (`?obs=1`) |
-| `obs_plugin/` | The OBS plugin (C++): the avatar as a source, and the Dummy panel. `build.sh` builds it |
+| `obs_plugin/` | The OBS plugin (C++): the avatar as a source, and the Dummy panel. `build.sh` builds it, `check.sh` tries it in a real OBS |
 | `obs_plugin_main.js` | Installs that plugin, draws the avatar for it out of sight, and fills its panel |
 | `emotes_main.js` | Twitch, 7TV, BetterTTV and FrankerFaceZ emotes: finds them in chat and fetches their pictures |
 | `hue_main.js` | Philips Hue lights for rules |
