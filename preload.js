@@ -12,6 +12,13 @@ contextBridge.exposeInMainWorld('liveBridge', {
   send: (kind, data) => ipcRenderer.send('live:send', kind, data),
   onViewers: (cb) => ipcRenderer.on('live:viewers', (_e, n) => cb(n)),
 });
+contextBridge.exposeInMainWorld('obsPluginBridge', {
+  state: () => ipcRenderer.invoke('obsPlugin:state'),
+  install: () => ipcRenderer.invoke('obsPlugin:install'),
+  remove: () => ipcRenderer.invoke('obsPlugin:remove'),
+  panel: (content) => ipcRenderer.send('obsPlugin:panel', content),
+  onPanels: (cb) => ipcRenderer.on('obsPlugin:panels', (_e, n) => cb(n)),
+});
 contextBridge.exposeInMainWorld('integBridge', {
   get: () => ipcRenderer.invoke('integ:get'),
   control: (on, port, token, lan) => ipcRenderer.invoke('integ:control', on, port, token, lan),
@@ -45,5 +52,5 @@ contextBridge.exposeInMainWorld('integBridge', {
   onStatus: (cb) => ipcRenderer.on('integ:status', (_e, s) => cb(s)),
   onEvent: (cb) => ipcRenderer.on('integ:event', (_e, ev) => cb(ev)),
   onTwitchCode: (cb) => ipcRenderer.on('integ:twitchCode', (_e, c) => cb(c)),
-  onRun: (cb) => ipcRenderer.on('control:run', async (_e, id, action) => { let r; try { r = await cb(action); } catch (e) { r = { ok: false, error: e.message }; } ipcRenderer.send('control:result', id, r); }),
+  onRun: (cb) => ipcRenderer.on('control:run', async (_e, id, action, fromPanel) => { let r; try { r = await cb(action, fromPanel); } catch (e) { r = { ok: false, error: e.message }; } ipcRenderer.send('control:result', id, r); }),
 });

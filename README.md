@@ -19,6 +19,8 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `kinect_main.js`, `tools/kinect_tracker.py` | Xbox Kinect v1 / v2 body tracking: the Python helper reads the skeleton (Windows SDKs, OpenNI2 + NiTE2, or a demo) and the manager turns it into body data. Setup: `KINECT.md` |
 | `sidecar.js` | Starts DummyTuber's Python helpers and reads their JSON-line output |
 | `obs_output.js` | The OBS browser source: passes each finished pose from the window to the page OBS opens (`?obs=1`) |
+| `obs_plugin/` | The OBS plugin (C++): the avatar as a source, and the Dummy panel. `build.sh` builds it |
+| `obs_plugin_main.js` | Installs that plugin, draws the avatar for it out of sight, and fills its panel |
 | `emotes_main.js` | Twitch, 7TV, BetterTTV and FrankerFaceZ emotes: finds them in chat and fetches their pictures |
 | `hue_main.js` | Philips Hue lights for rules |
 | `streamlabs_main.js` | YouTube Super Chats and members, and tips, through Streamlabs |
@@ -111,7 +113,18 @@ Press **Add chat emotes** under the rules in **Stream integrations**, and the em
 - **Hue lights: flash** blinks in a color for some seconds; the bridge then puts the lights back.
 - **Hue lights: color** and **Hue scene** stay, or go back to how the lights were after the seconds you enter.
 
+## OBS plugin
+On Linux, press **View > OBS plugin > Install**, then restart OBS. It works with the normal OBS and with the Flatpak (as on SteamOS), version 30 or newer; if you have both, it goes into both. Nothing else needs downloading, and DummyTuber keeps the plugin up to date when it starts.
+- **Avatar:** in OBS, press **+** under Sources and choose **DummyTuber avatar**. It has a transparent background and follows the size and frame rate of your OBS canvas. If your PC struggles, open its properties and choose 1280 x 720 or 30 frames per second.
+- **Panel:** turn on **Docks > Dummy**. It has buttons for reactions, expressions, camera, controller, Hue scenes, your rules, and DummyDeck's pads once DummyTuber is connected to DummyDeck.
+
+DummyTuber must stay open: it does the tracking and draws the avatar.
+
+Running from source, build the plugin first with `obs_plugin/build.sh`.
+
 ## OBS browser source
+Use this if you can't use the plugin.
+
 **View > OBS browser source** shows an address (normally `http://127.0.0.1:18766/?obs=1`). Add it in OBS as a Browser source to get the avatar on a transparent background. DummyTuber must stay open: it does the tracking, and OBS only draws the result. Edits in the rig editor show in OBS once you press **Install in DummyTuber**.
 
 The app always uses port 18766 for its own page, because saved settings and rules belong to that address. If another program has the port, DummyTuber uses a random one for that run, and your saved settings are missing until the port is free again. `DT_APP_PORT` picks another port.

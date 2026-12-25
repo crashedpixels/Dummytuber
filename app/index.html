@@ -284,6 +284,12 @@
       <input id="bgColor" type="color" value="#3b4252">
     </div>
     <div class="row hint">Drag to move, scroll to zoom, double-click to reset. <kbd>H</kbd> hides this panel (for OBS window capture).</div>
+    <div id="obsPlug" style="display:none">
+      <div class="ed-sec">OBS plugin</div>
+      <div class="row"><button id="plugGo">Install</button><button id="plugOut">Remove</button></div>
+      <div class="hint">Adds the avatar to the + menu in OBS (DummyTuber avatar) and a Dummy panel under Docks. Works with the normal OBS and the Flatpak, version 30 or newer.</div>
+      <div class="hint" id="plugSt"></div>
+    </div>
     <div id="obsBox" style="display:none">
       <div class="ed-sec">OBS browser source</div>
       <div class="row"><input id="obsUrl" size="26" readonly><button id="obsCopy">Copy</button></div>
@@ -1764,9 +1770,9 @@ $('#btnThrow').onclick = () => throwThings('random', 1);
 if (!OBS_PAGE) fx.setOnHit(playHit);     // OBS gets the head's movement with the pose
 window.DT_runAction = runAction;
 window.DT_reactions = () => Object.keys(REACTIONS);
-if (window.integBridge) window.integBridge.onRun((a) => (
-  // the Control API may have no token, so it can't be a way around DummyDeck's PIN; rules can still press pads
-  String((a && a.type) || '').toLowerCase() === 'deck_press' ? { ok: false, error: 'Only DummyTuber rules can press DummyDeck pads' } : runAction(a)));
+if (window.integBridge) window.integBridge.onRun((a, fromPanel) => (
+  // the Control API may have no token, so it can't be a way around DummyDeck's PIN; rules and the panel in OBS can still press pads
+  !fromPanel && String((a && a.type) || '').toLowerCase() === 'deck_press' ? { ok: false, error: 'Only DummyTuber rules can press DummyDeck pads' } : runAction(a)));
 // ------------------------------------------------------------------ stream integrations: rules and panel
 document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playReaction(b.dataset.react));
 (function setupIntegrations() {
@@ -2045,6 +2051,46 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   }
   $('#odGo').onclick = () => loadPads(true);
   $('#integDetails').addEventListener('toggle', () => { if ($('#integDetails').open && $('#odPin').placeholder === '(saved)') loadPads(false); });
+  // -------- the Dummy panel in OBS (see obs_plugin_main.js): sections of buttons, each with the action it runs
+  const cap = (s) => String(s).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  function panelContent() {
+    const section = (title, buttons) => ({ title, buttons });
+    const look = (what, to, label) => ({ label, on: (worn.get(what) || {}).to === to, act: { type: 'look', what, to } });
+    const out = [
+      section('Reactions', [...Object.keys(REACTIONS).map((n) => ({ label: cap(n), act: { type: 'reaction', name: n } })), { label: 'Throw', act: { type: 'throw', item: 'random', count: 1 } }]),
+      section('Expressions', expressions.map((e) => ({ label: e.name, on: !!e.on, act: { type: 'expression', name: e.name, mode: 'toggle' } }))),
+      section('Camera', [...FRAMES.map((n) => ({ label: cap(n), act: { type: 'frame', name: n } })), { label: 'Center tracking', act: { type: 'center' } }]),
+      section('Controller', [{ label: 'In hand', on: heldPad.isOn(), act: { type: 'controller', mode: 'toggle' } },
+        ...(heldPad.isOn() ? [look('controller', 'playstation 4', 'PS4'), look('controller', 'playstation 5', 'PS5'), look('controller', 'xbox', 'Xbox'), look('controller', 'switch', 'Switch Pro'),
+          look('hands', 'robot', 'Robot hands'), look('hands', 'human', 'Human hands')] : []),
+        ...(worn.size ? [{ label: 'Back to normal', act: { type: 'look_reset' } }] : [])]),
+      section('Lights', hueHas.scenes.map((n) => ({ label: n, act: { type: 'hue_scene', scene: n } }))),
+      section('Rules', rules.filter((r) => r.name).map((r) => ({ label: r.name, act: { type: 'rule', name: r.name } }))),
+    ];
+    const pages = new Map();
+    for (const p of deckPads) { const [page, ...rest] = p.name.split(': '); if (!pages.has(page)) pages.set(page, []); pages.get(page).push({ label: rest.join(': '), act: { type: 'deck_press', pad: p.id } }); }
+    for (const [page, buttons] of pages) out.push(section('DummyDeck: ' + page, buttons));
+    return { sections: out.filter((s) => s.buttons.length) };
+  }
+  const P = window.obsPluginBridge;
+  if (P) {
+    let timer = 0, sent = '';
+    const tell = () => { const c = panelContent(), t = JSON.stringify(c); if (t !== sent) { sent = t; P.panel(c); } };
+    const watched = (n) => {                         // only while the panel is open in OBS
+      clearInterval(timer); timer = 0;
+      if (n) { sent = ''; tell(); timer = setInterval(tell, 250); if ($('#odPin').placeholder === '(saved)') loadPads(false); }
+      plug();
+    };
+    const plug = async (said) => {
+      const s = await P.state(); $('#obsPlug').style.display = s.supported ? 'block' : 'none';
+      const inst = (s.places || []).filter((p) => p.installed);
+      $('#plugGo').textContent = inst.length ? 'Install again' : 'Install'; $('#plugOut').style.display = inst.length ? '' : 'none';
+      $('#plugSt').textContent = said || (s.panels ? 'Connected to OBS.' : inst.length ? `Installed in ${inst.map((p) => p.name).join(' and ')}. OBS isn't connected.` : s.places && s.places.length ? `Found ${s.places.map((p) => p.name).join(' and ')}.` : "Couldn't find OBS on this PC.");
+    };
+    $('#plugGo').onclick = () => P.install().then((r) => plug(r.ok ? r.message : r.error));
+    $('#plugOut').onclick = () => P.remove().then((r) => plug(r.ok ? r.message : r.error));
+    P.onPanels(watched); P.state().then((s) => watched(s.panels));      // OBS may already be there when this page reloads
+  }
   $('#odAdd').onclick = async () => {
     // each body is a Control API action; integrations_main.js turns it into a DummyDeck button
     const btns = expressions.map((e) => ({ label: e.name, icon: '🎭', body: { type: 'expression', name: e.name } }));

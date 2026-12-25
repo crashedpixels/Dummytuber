@@ -31,6 +31,8 @@
       "psc_main.js",
       "games_main.js",
       "obs_output.js",
+      "obs_plugin_main.js",
+      "obs_plugin/dist/**/*",
       "tools/**/*",
       "!tools/pad_art/**",
       "sidecar.js",

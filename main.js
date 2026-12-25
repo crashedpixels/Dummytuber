@@ -6,6 +6,7 @@ const trackers = require('./trackers_main');
 const integrations = require('./integrations_main');
 const emotes = require('./emotes_main');
 const obs = require('./obs_output');
+const obsPlugin = require('./obs_plugin_main');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -180,6 +181,7 @@ function startServer() {
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(p).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     fs.createReadStream(p).pipe(res);
   });
+  srv.on('upgrade', (req, socket) => { if (fromThisApp(req)) obsPlugin.upgrade(req, socket, `http://127.0.0.1:${PORT}`); else socket.destroy(); });
   return new Promise((ok, fail) => {
     srv.on('error', (e) => { if (e.code === 'EADDRINUSE' && srv.triedPort !== 0) srv.listen(srv.triedPort = 0, '127.0.0.1'); else fail(e); });
     srv.on('listening', () => { PORT = srv.address().port; ok(PORT); });
@@ -193,6 +195,7 @@ function createWindow(query = '') {
   win = new BrowserWindow({ width: 1440, height: 900, minWidth: 900, minHeight: 600, backgroundColor: '#111111', title: 'DummyTuber',
     icon: path.join(__dirname, 'build', 'icon.png'), webPreferences: { contextIsolation: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') } });
   win.loadURL(`http://127.0.0.1:${PORT}/${query}`);
+  win.on('closed', () => obsPlugin.close());                  // its hidden windows must not keep the app open
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\/(?!127\.0\.0\.1)/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
 }
 function menu() {
@@ -251,15 +254,23 @@ app.whenReady().then(async () => {
   // integrations: actions requested over the control API / by Twitch & Discord rules run in the page
   const pending = new Map(); let seq = 0;
   ipcMain.on('control:result', (_e, id, result) => { const r = pending.get(id); if (r) { pending.delete(id); r(result); } });
+  // fromPanel: the Dummy panel in OBS, which has a key, may do things the Control API may not
+  const runInPage = (action, fromPanel = false) => new Promise((resolve) => {
+    if (!win || win.isDestroyed()) return resolve({ ok: false, error: 'DummyTuber window is closed' });
+    const id = ++seq; pending.set(id, resolve);
+    win.webContents.send('control:run', id, action, fromPanel);
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ ok: false, error: 'timed out' }); } }, 5000);
+  });
+  obsPlugin.init({ userData: app.getPath('userData'), port: PORT, runAction: (action) => runInPage(action, true),
+    onPanels: (n) => { if (win && !win.isDestroyed()) win.webContents.send('obsPlugin:panels', n); } });
+  ipcMain.handle('obsPlugin:state', () => ({ ...obsPlugin.state(), panels: obsPlugin.panels() }));
+  ipcMain.handle('obsPlugin:install', () => obsPlugin.install());
+  ipcMain.handle('obsPlugin:remove', () => obsPlugin.remove());
+  ipcMain.on('obsPlugin:panel', (_e, content) => obsPlugin.showPanel(content));
   integrations.init({
     ipcMain, userData: app.getPath('userData'),
     sendToPage: (ch, ...a) => { if (win && !win.isDestroyed()) win.webContents.send(ch, ...a); },
-    runAction: (action) => new Promise((resolve) => {
-      if (!win || win.isDestroyed()) return resolve({ ok: false, error: 'DummyTuber window is closed' });
-      const id = ++seq; pending.set(id, resolve);
-      win.webContents.send('control:run', id, action);
-      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ ok: false, error: 'timed out' }); } }, 5000);
-    }),
+    runAction: (action) => runInPage(action),
   });
   menu();
   createWindow(process.argv.includes('--edit') ? '?edit=1' : '');

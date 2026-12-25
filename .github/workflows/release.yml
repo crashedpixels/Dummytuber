@@ -18,10 +18,28 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
+  obs-plugin:
+    runs-on: ubuntu-22.04 # an old system on purpose: the plugin then runs on it and on everything newer (see obs_plugin/build.sh)
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qt6-base-dev
+      - run: obs_plugin/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obs-plugin
+          path: obs_plugin/dist/dummytuber.so
+          if-no-files-found: error
+
   build:
+    needs: obs-plugin
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: obs-plugin
+          path: obs_plugin/dist
 
       - uses: actions/setup-node@v4
         with:
