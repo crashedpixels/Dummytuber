@@ -27,7 +27,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `streamelements_main.js` | StreamElements tips |
 | `app/held_pad.js`, `app/held_pad/` | The controller the avatar holds, four kinds of it, with robot and human hands: painted pictures, bent as they move |
 | `tools/build_pad_art.py`, `tools/pad_art/` | Cuts those pictures out of their green-screen drawings |
-| `psc_main.js` | DummyPSC: live controller input for the avatar's hands, rumble and lightbar flashes |
+| `psc_main.js` | DummyController: live controller input for the avatar's hands, rumble and lightbar flashes |
 | `games_main.js` | Counter-Strike 2 and Dota 2 events, through Valve's Game State Integration |
 | `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
@@ -48,7 +48,7 @@ npm start
 ```
 
 ## Throwing things
-**Test motions > Throw something** throws an emoji that hits the avatar's head; the OBS browser source shows it too. In a rule, choose **Throw at the avatar**. Its first box takes one or more emoji to pick from, `random`, or `{input}` for what the viewer typed with a channel-point reward. The second is how many, up to 30; `{amount}` throws as many as the raiders or bits.
+**Expressions > Throw something** throws an emoji that hits the avatar's head; the OBS browser source shows it too. In a rule, choose **Throw at the avatar**. Its first box takes one or more emoji to pick from, `random`, or `{input}` for what the viewer typed with a channel-point reward. The second is how many, up to 30; `{amount}` throws as many as the raiders or bits.
 
 ## YouTube, through Streamlabs
 Rules can react to Super Chats, new members, gifted memberships, member milestones and Streamlabs tips, the moment Streamlabs reports them. It needs a Streamlabs account with your YouTube channel connected.
@@ -70,12 +70,12 @@ These are rule triggers too. If you signed in to Twitch before they were added, 
 In a rule's text, `{input}` is the goal's description, the poll's or prediction's title, or the winning answer when it ends. Twitch doesn't say when an ad break is over, so **Twitch ads end** goes by its announced length.
 
 ## A controller in the avatar's hands
-With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, open **Connections > Your controller** and tick **Show it in the avatar's hands**. It moves with the sticks, buttons and triggers of your real controller, in the window and in OBS. The controller is tipped toward the viewer, so the face buttons, D-pad, sticks, touchpad, shoulder buttons and triggers all show. They're upside down, with left and right swapped, as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press. The index fingers (shoulder buttons) and middle fingers (triggers) are whole. They rest just off their buttons and close onto them in three frames: idle, pressing and holding. The thumbs also reach over to Share and Options. The thumbs swing from their base, and their tips always point toward the middle of the controller. The other two fingers stay around the grip. A rule can show or hide it with **Avatar holds controller**.
+With [DummyController](https://github.com/crashedpixels/DummyPSC) running, open **Connections > Your controller** and tick **Show it in the avatar's hands**. It moves with the sticks, buttons and triggers of your real controller, in the window and in OBS. The controller is tipped toward the viewer, so the face buttons, D-pad, sticks, touchpad, shoulder buttons and triggers all show. They're upside down, with left and right swapped, as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press. The index fingers (shoulder buttons) and middle fingers (triggers) are whole. They rest just off their buttons and close onto them in three frames: idle, pressing and holding. The thumbs also reach over to Share and Options. The thumbs swing from their base, and their tips always point toward the middle of the controller. The other two fingers stay around the grip. A rule can show or hide it with **Avatar holds controller**.
 
 - **Hands:** a robot's, in CrashDummyVillain's style, or a human's. **Match the model** gives CrashDummyVillain robot hands and other models human ones.
-- **Controller:** a PlayStation 4, PlayStation 5, Xbox or Switch Pro one, each with its own buttons and thumb positions. **Match mine** shows the one you're using: a PlayStation 5 one needs DummyPSC 0.6.0, and Xbox and Switch Pro ones need 0.7.0.
+- **Controller:** a PlayStation 4, PlayStation 5, Xbox or Switch Pro one, each with its own buttons and thumb positions. **Match mine** shows the one you're using: a PlayStation 5 one needs DummyController 0.6.0, and Xbox and Switch Pro ones need 0.7.0.
 - **Skin:** the color of the human hands and arms. Press one of the four skin tones, or pick any other color in the box beside them, for an alien say.
-- **Light bar:** on the PlayStation controllers it has the color you set in DummyPSC, or the game's if you set none, and flashes when yours does. This needs a DummyPSC newer than 0.7.0. It's shown at full brightness, however dim yours is.
+- **Light bar:** on the PlayStation controllers it has the color you set in DummyController, or the game's if you set none, and flashes when yours does. This needs a DummyController newer than 0.7.0. It's shown at full brightness, however dim yours is.
 - **Size** makes the controller and hands bigger or smaller.
 
 It works with any model. CrashDummyVillain's own arms swing out and bend at the elbow to reach the controller. They're held stiffly, so they sway only a little with the body. A 2D model of yours gets the same if its forearms and hands are art meshes called `forearm_L`, `forearm_R`, `hand_L` and `hand_R`, and its arms hang down when it's at rest. Other models get a separate pair of arms in front.
@@ -94,7 +94,7 @@ A rule with **Change the look** changes something for a number of seconds, then 
 
 For developers: every look is one entry in `LOOKS` in `app/index.html`.
 
-Rules can also use **Controller: rumble** and **Controller: flash light**. DummyPSC puts your lightbar color back afterwards. If rumble is switched off there, it stays off.
+Rules can also use **Controller: rumble** and **Controller: flash light**. DummyController puts your lightbar color back afterwards. If rumble is switched off there, it stays off.
 
 ## Counter-Strike 2 and Dota 2
 Press **Connections > Counter-Strike 2 and Dota 2 > Set up**, then restart the game. Rules can react to your kills, deaths, low health (25 or less), round and match results, and the bomb. This uses Valve's own Game State Integration: a small settings file in each game's `cfg` folder, which **Remove** deletes. Nothing reads the game's memory.

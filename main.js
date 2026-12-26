@@ -210,7 +210,7 @@ function startServer() {
 // ------------------------------------------------------------ window + menu
 let win, PORT;
 function createWindow(query = '') {
-  win = new BrowserWindow({ width: 1440, height: 900, minWidth: 900, minHeight: 600, backgroundColor: '#111111', title: 'DummyTuber',
+  win = new BrowserWindow({ width: 1440, height: 900, minWidth: 900, minHeight: 600, backgroundColor: '#151c23', title: 'DummyTuber',
     icon: path.join(__dirname, 'build', 'icon.png'), webPreferences: { contextIsolation: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') } });
   win.loadURL(`http://127.0.0.1:${PORT}/${query}`);
   win.on('closed', () => obsPlugin.close());                  // its hidden windows must not keep the app open
