@@ -122,6 +122,7 @@ keep(small(im), 'nose', CX - w // 2, 1148, NOSE_GROUP)
 w, h = 112, 80; im, d = canvas(w, h); d.rectangle([0, 0, w * S, h * S], fill=(226, 154, 34, 255)); shape([(8, -4), (56, -10), (104, -4), (88, 14), (56, 22), (24, 14)], (244, 186, 44, 255))
 shape([(6, 84), (14, 62), (34, 70), (56, 66), (78, 70), (98, 62), (106, 84), (56, 92)], (206, 130, 28, 255))            # the shade where it meets the lip
 for m in (lambda x: x, lambda x: w - x): shape([(m(20), 58), (m(29), 38), (m(40), 38), (m(43), 50), (m(34), 58), (m(26), 63)], (84, 38, 10, 255)); d.line([(m(1) * S, 6 * S), (m(1) * S, (h - 14) * S)], fill=BROWN, width=3 * S)
+m = Image.new('L', im.size); ImageDraw.Draw(m).rectangle([0, 0, w * S, 46 * S], fill=255); ImageDraw.Draw(m).ellipse([0, 10 * S, w * S, (h - 1) * S], fill=255); im.putalpha(m)      # its foot is round
 keep(small(im), 'nose_low', CX - w // 2, 1280, NOSE_GROUP)
 w, h = 24, 220; im, d = canvas(w, h); L = [(w / 2 - (w / 2 - 1) * np.sin(np.pi * q ** 1.6) ** 0.6, h * q) for q in np.linspace(0, 1, 60)]; poly(d, L + [(w - x, y) for x, y in reversed(L)], (70, 34, 8, 255)); im = small(im)
 for s in 'RL': keep(im, 'nose_line_' + s, CX - w // 2, 1125, NOSE_GROUP)
