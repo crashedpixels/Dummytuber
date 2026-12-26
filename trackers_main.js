@@ -1,6 +1,6 @@
 // Network tracking sources for the DummyTuber desktop app (Electron main process).
 // Each source listens on UDP and turns its packets into one common frame:
-//   face: { yaw, pitch, roll (degrees), x, y (head position, arbitrary units), bs: { arkitBlendshape: 0..1 } }
+//   face: { yaw (your left is plus), pitch (up is plus), roll (degrees), x, y (head position, arbitrary units), bs: { arkitBlendshape: 0..1 } }
 //   body: { torso: { yaw, pitch, roll }, arms: { L: { up, low }, R: { up, low } } }   (L/R = the person's own sides;
 //         up = upper arm swung out from hanging, degrees; low = elbow bend relative to the upper arm, degrees)
 const dgram = require('dgram');
@@ -139,7 +139,8 @@ function vtsPhoneSource(id, opts) {
       const bs = {};
       for (const b of g('BlendShapes') || []) bs[arkitName(b.k ?? b.name ?? b.n)] = b.v ?? b.value;
       const p = g('Position') || {};
-      return { face: { yaw: r.y || 0, pitch: r.x || 0, roll: r.z || 0, x: p.x || 0, y: p.y || 0, bs } };
+      // the app sends the turn as x (your left is minus) and the nod as y (up is minus)
+      return { face: { yaw: -(r.x || 0), pitch: -(r.y || 0), roll: r.z || 0, x: p.x || 0, y: p.y || 0, bs } };
     },
   };
 }

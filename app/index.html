@@ -1110,7 +1110,7 @@ function readFace(nowMs) {
   const d = res.facialTransformationMatrixes[0].data;   // column-major 4x4
   const r = (i, j) => d[j * 4 + i];
   const yaw = Math.atan2(r(0, 2), r(2, 2)) * 180 / Math.PI;
-  const pitch = Math.asin(clamp(-r(1, 2), -1, 1)) * 180 / Math.PI;
+  const pitch = Math.asin(clamp(r(1, 2), -1, 1)) * 180 / Math.PI;
   const roll = Math.atan2(r(1, 0), r(1, 1)) * 180 / Math.PI;
   const lm = res.faceLandmarks[0];
   const nose = lm[1];
