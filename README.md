@@ -33,7 +33,8 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
 | `browser/` | Python server and start scripts for the no-install browser version |
-| `tools/model_pipeline/` | Python reference versions of the moc3 writer (`moc3lib.py`) and the rig builder (`build13.py`). `rig_builder.js` is checked against them so both produce the same rig |
+| `tools/model_pipeline/` | Python reference versions of the moc3 writer (`moc3lib.py`) and the rig builder (`build13.py`). `rig_builder.js` started as a port of them. Its head has since become a rounded solid that turns, so the head differs |
+| `tools/model_art/skull_back.py` | Paints the back of his head, which shows when he turns |
 | `DUMMYDECK_INTEGRATION.md` | How DummyTuber and DummyDeck (formerly OpenDeck) talk to each other |
 
 ## Run from source

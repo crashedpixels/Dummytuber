@@ -145,6 +145,14 @@
    "h": 676
   },
   {
+   "name": "skull_back",
+   "group": "head",
+   "x": 2145,
+   "y": 584,
+   "w": 700,
+   "h": 860
+  },
+  {
    "name": "face",
    "group": "head",
    "x": 2114,

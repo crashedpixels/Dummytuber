@@ -181,6 +181,16 @@
    "vis": true
   },
   {
+   "name": "skull_back",
+   "cx": 2495.0,
+   "cy": 1014.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
    "name": "face",
    "cx": 2495.5,
    "cy": 1083.5,

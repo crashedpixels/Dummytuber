@@ -24,11 +24,12 @@ for (const p of PARAMS) KEYS[p[0]] = (p[1] < p[2] && p[2] < p[3]) ? [p[1], p[2],
 KEYS.ParamEyeLOpen = KEYS.ParamEyeROpen = [0, 0.4, 1];
 KEYS.ParamMouthOpenY = [0, 0.3, 1];
 for (const p of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) KEYS[p] = [-10, -5, 0, 5, 10];   // finer keys keep big swings rigid
+KEYS.ParamAngleX = KEYS.ParamAngleY = [-30, -15, 0, 15, 30];                                                    // and make the head's turn round
 const ARM_DEG = 3.0, FARM_DEG = 4.0;   // degrees per unit: +/-30 at the shoulder, +/-40 at the elbow (body tracking)
 const PIDX = Object.fromEntries(PARAMS.map((p, i) => [p[0], i]));
 
-export const ATTACH_OPTIONS = ['head', 'face', 'neck', 'body', 'arm_R', 'forearm_R', 'arm_L', 'forearm_L', 'hips', 'legs'];
-const ATTACH_TO = { legs: null, hips: 'Warp_Hips', body: 'Warp_Body', neck: 'Warp_Neck', head: 'Warp_Head', face: 'Warp_Face',
+export const ATTACH_OPTIONS = ['head', 'skull', 'face', 'neck', 'body', 'arm_R', 'forearm_R', 'arm_L', 'forearm_L', 'hips', 'legs'];
+const ATTACH_TO = { legs: null, hips: 'Warp_Hips', body: 'Warp_Body', neck: 'Warp_Neck', head: 'Warp_Head', skull: 'Warp_Skull', face: 'Warp_Face',
   arm_R: 'Warp_ArmR', arm_L: 'Warp_ArmL', forearm_R: 'Warp_ForearmR', forearm_L: 'Warp_ForearmL' };
 const LEGS0 = new Set(['shin_R', 'shin_L', 'shoe_R', 'shoe_L', 'knee_R', 'knee_L']);
 const HIPS0 = new Set(['pelvis', 'thigh_R', 'thigh_L']);
@@ -39,6 +40,7 @@ export function defaultAttach(name, group) {
   if (/^(arm|shoulder)_/.test(name)) return 'arm_' + name.slice(-1);
   if (/^(forearm|hand)_/.test(name)) return 'forearm_' + name.slice(-1);
   if (group === 'body' || group === 'extra') return 'body';
+  if (name === 'skull_back') return 'skull';
   if (name === 'face' || name === 'ear_L' || name === 'ear_R' || group === 'head') return 'head';
   return 'face';
 }
@@ -131,7 +133,7 @@ export function build(project, opts = {}) {
   const HIP_Y = ANC.HIP_Y, HIP = [FCX, HIP_Y], SHOULDER_Y = ANC.SHOULDER_Y;
   const CHIN_Y = LAYERS.face.y + LAYERS.face.h;
   const NECK = [FCX, CHIN_Y - 0.06 * LAYERS.face.h];
-  const N_BODY = 7, N_HEAD = 6, N_FACE = 5, N_NECK = 6, N_HIPS = 6;
+  const N_BODY = 7, N_HEAD = 12, N_FACE = 5, N_NECK = 6, N_HIPS = 6, N_ROT = 2;
   const HW = LAYERS.face.w, S_ = HW / 763.0;
 
   const bodyWarp = (c) => BODY_RECT.grid(N_BODY).map(([x, y]) => {
@@ -145,25 +147,40 @@ export function build(project, opts = {}) {
     x = x + (x - FCX) * br * 0.01 * w;
     return [x, y];
   });
+  // The head is a rounded solid that turns around its middle: every point has a depth, so the near side opens up, the far side closes
+  // and the features travel towards where he looks.
+  const F = LAYERS.face, HC = [FCX, F.y + 0.48 * F.h], HA = 0.45 * HW, HB = 0.5 * F.h, TURN = 28 * Math.PI / 180, NOD = 22 * Math.PI / 180, DEPTH = 0.8 * HA;
+  const depthAt = (u, v) => {    // u, v: -1..1 across the skull; past its sides it runs on behind the middle
+    const side = Math.abs(u) <= 1 ? 1 - u * u : -1.2 * (Math.abs(u) - 1);
+    return DEPTH * side * (v < 0 ? 1 - 0.9 * Math.pow(Math.min(1, -v), 2.2) : 1 - 0.25 * Math.min(1, v) ** 2);
+  };
+  const turned = (c, x, y, z) => {
+    const a = c.ParamAngleX / 30 * TURN, b = c.ParamAngleY / 30 * NOD, z1 = z * Math.cos(a) - x * Math.sin(a);
+    return [x * Math.cos(a) + z * Math.sin(a), y * Math.cos(b) - z1 * Math.sin(b)];
+  };
   const headWarp = (c) => {
-    const ax = c.ParamAngleX / 30, ay = c.ParamAngleY / 30, R = HEAD_RECT, W_ = R.x1 - R.x0, H_ = R.y1 - R.y0;
-    return R.norm(R.grid(N_HEAD)).map(([U, V]) => {
-      const band = 0.75 + 0.25 * Math.sin(Math.PI * V);
-      const dU = ax * (0.17 * Math.sin(Math.PI * U) * band + 0.06) - ay * 0.03 * (U - 0.5) * (0.5 - V) * 2;
-      const dV = -ay * (0.06 * Math.sin(Math.PI * V) + 0.035) + ax * 0.012 * Math.sin(Math.PI * U) * (V - 0.5) * 2;
-      return [R.x0 + (U + dU) * W_, R.y0 + (V + dV) * H_];
-    });
+    const n = N_HEAD + 1, P = HEAD_RECT.grid(N_HEAD).map(([x, y]) => { const q = turned(c, x - HC[0], y - HC[1], depthAt((x - HC[0]) / HA, (y - HC[1]) / HB)); return [HC[0] + q[0], HC[1] + q[1]]; });
+    // what turns out of sight is squeezed against the edge instead of folding over
+    const least = 0.36 * (HEAD_RECT.x1 - HEAD_RECT.x0) / N_HEAD, d = c.ParamAngleX < 0 ? -1 : 1;
+    for (let i = 0; i < n; i++) for (let k = 1; k < n; k++) {
+      const j = d > 0 ? k : n - 1 - k, p = P[i * n + j], q = P[i * n + j - d];
+      if ((p[0] - q[0]) * d < least) p[0] = q[0] + least * d;
+    }
+    return P;
   };
-  const faceWarp = (c) => {
-    const ax = c.ParamAngleX / 30, ay = c.ParamAngleY / 30, R = FACE_RECT, W_ = R.x1 - R.x0, H_ = R.y1 - R.y0;
-    return R.norm(R.grid(N_FACE)).map(([U, V]) => [R.x0 + (U + ax * 0.07 * Math.sin(Math.PI * U)) * W_, R.y0 + (V - ay * (0.10 * Math.sin(Math.PI * V) + 0.02)) * H_]);
-  };
+  // the back of the head goes the other way
+  const SKULLL = ORDER.filter((n) => ATTACH[n] === 'skull'), SKULL_RECT = union(SKULLL.length ? SKULLL : ['face'], 40);
+  const skullWarp = (c) => SKULL_RECT.grid(N_ROT).map(([x, y]) => {
+    const [dx, dy] = turned(c, 0, 0, -0.34 * DEPTH);
+    return [HC[0] + (x - HC[0]) * (1 - 0.06 * Math.abs(c.ParamAngleX) / 30) + dx, y + 0.75 * dy];
+  });
+  const faceWarp = (c) => FACE_RECT.grid(N_FACE).map(([x, y]) => [x + c.ParamAngleX / 30 * 0.012 * HW, y - c.ParamAngleY / 30 * 0.01 * HW]);
   const SH = { R: ANC.SHOULDER_R, L: ANC.SHOULDER_L }, EL = { R: ANC.ELBOW_R, L: ANC.ELBOW_L };
   const neckL = ORDER.filter((n) => ATTACH[n] === 'neck');
   const NECK_RECT = union(neckL.length ? neckL : ['neck'], 20);
   const neckWarp = (c) => {
     const P = NECK_RECT.grid(N_NECK);
-    const hw = bilinear(headWarp(c), N_HEAD, HEAD_RECT, P);
+    const hw = P.map(([x, y]) => [x + c.ParamAngleX / 30 * 0.09 * HW, y - c.ParamAngleY / 30 * 0.03 * HW]);      // the throat gives a little
     const hp = rot(hw, NECK, 0.55 * c.ParamAngleZ);
     const top = CHIN_Y - 10 * S_, bot = CHIN_Y + 330 * S_;
     return P.map(([x, y], i) => {
@@ -181,8 +198,7 @@ export function build(project, opts = {}) {
   };
   // warp deformers only (no rotation deformers): every turn is a warp whose grid is rotated as a whole, which turns its
   // contents exactly; this is the most common Live2D structure and reads the same in every Cubism runtime
-  const HEADL = ORDER.filter((n) => ATTACH[n] === 'head' || ATTACH[n] === 'face');
-  const N_ROT = 2;
+  const HEADL = ORDER.filter((n) => ['head', 'skull', 'face'].includes(ATTACH[n]));
   const ARM_RECT = {}, FARM_RECT = {};
   for (const s of ['R', 'L']) {
     const arm = ORDER.filter((n) => ATTACH[n] === 'arm_' + s || ATTACH[n] === 'forearm_' + s), farm = ORDER.filter((n) => ATTACH[n] === 'forearm_' + s);
@@ -208,6 +224,7 @@ export function build(project, opts = {}) {
     { id: 'Warp_ForearmL', type: 'warp', parent: 'Warp_ArmL', n: N_ROT, rect: FARM_RECT.L, params: ['ParamArmLB'], kf: farmRot('L', -1) },
     { id: 'Warp_Neck', type: 'warp', parent: 'Warp_Body', n: N_NECK, rect: NECK_RECT, params: ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'], kf: neckWarp },
     { id: 'Warp_HeadRot', type: 'warp', parent: 'Warp_BodyRot', n: N_ROT, rect: HROT_RECT, params: ['ParamAngleZ', 'ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBreath'], kf: headRot },
+    { id: 'Warp_Skull', type: 'warp', parent: 'Warp_HeadRot', n: N_ROT, rect: SKULL_RECT, params: ['ParamAngleX', 'ParamAngleY'], kf: skullWarp },
     { id: 'Warp_Head', type: 'warp', parent: 'Warp_HeadRot', n: N_HEAD, rect: HEAD_RECT, params: ['ParamAngleX', 'ParamAngleY'], kf: headWarp },
     { id: 'Warp_Face', type: 'warp', parent: 'Warp_Head', n: N_FACE, rect: FACE_RECT, params: ['ParamAngleX', 'ParamAngleY'], kf: faceWarp },
   ];
@@ -345,6 +362,10 @@ export function build(project, opts = {}) {
     }
     SPECS['brow_' + s] = { params: ['ParamBrow' + s + 'Y'], fn: browFn(s) };
   }
+  // the nose stands out from the face, its tip the most
+  SPECS.nose = { params: ['ParamAngleX', 'ParamAngleY'], fn: (c, P) => P.map(([x, y]) => {
+    const t = clip((y - LAYERS.nose.y) / LAYERS.nose.h, 0, 1); return [x + c.ParamAngleX / 30 * 0.05 * HW * t, y - c.ParamAngleY / 30 * 0.03 * HW * t];
+  }) };
   for (const n of Object.keys(SPECS)) if (!LAYERS[n]) delete SPECS[n];
   for (const n in SPECS) if (SPECS[n].masks) SPECS[n].masks = SPECS[n].masks.filter((m) => LAYERS[m]);
 
@@ -352,7 +373,7 @@ export function build(project, opts = {}) {
   const partOf = (n) => {
     const p = parentOf(n);
     if (p === null || ['Warp_BodyRot', 'Warp_Body', 'Warp_Neck', 'Warp_Hips'].includes(p) || /^Warp_(Arm|Forearm)/.test(p)) return 'PartBody';
-    if (p === 'Warp_Head' || p === 'Warp_HeadRot') return 'PartHead';
+    if (['Warp_Head', 'Warp_Skull', 'Warp_HeadRot'].includes(p)) return 'PartHead';
     return 'PartFace';
   };
   const gridN = (n) => {
@@ -399,7 +420,7 @@ export function build(project, opts = {}) {
   for (const d of DEFORMERS) {
     const k = kb(d.params);
     D.ids.push(d.id); D.kb.push(k);
-    D.pp.push(pidx[d.id === 'Warp_Face' ? 'PartFace' : d.id.includes('Head') ? 'PartHead' : 'PartBody']);
+    D.pp.push(pidx[d.id === 'Warp_Face' ? 'PartFace' : /Head|Skull/.test(d.id) ? 'PartHead' : 'PartBody']);
     D.pd.push(d.parent ? didx[d.parent] : -1);
     const cs = combos(d.params);
     if (d.type === 'warp') {

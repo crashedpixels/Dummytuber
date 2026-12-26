@@ -44,7 +44,7 @@ async function offerModelUpdate() {
   const newest = mocHash(DEFAULTS), mine = mocHash(DATA), seenFile = path.join(DATA, 'model-offered.txt');
   if (!newest || !mine || newest === mine || (fs.existsSync(seenFile) && fs.readFileSync(seenFile, 'utf8') === newest)) return;
   const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Keep mine', 'Update'], defaultId: 1, cancelId: 0,
-    message: 'Update CrashDummyVillain?', detail: 'Your model is different from the one in this version of DummyTuber. It may be older, which can make his arms look wrong while he holds a controller.\n\nIf you changed him in the rig editor, updating undoes that. Your current model and rig edits are kept in a backup folder in the data folder.' });
+    message: 'Update CrashDummyVillain?', detail: 'Your model is different from the one in this version of DummyTuber. It may be older. The new one turns his head properly when you look around.\n\nIf you changed him in the rig editor, updating undoes that. Your current model and rig edits are kept in a backup folder in the data folder.' });
   fs.writeFileSync(seenFile, newest);
   if (r.response === 1) resetModel();
 }
@@ -59,6 +59,7 @@ function defaultAttach(n, g) {
   if (/^(arm|shoulder)_/.test(n)) return 'arm_' + n.slice(-1);
   if (/^(forearm|hand)_/.test(n)) return 'forearm_' + n.slice(-1);
   if (g === 'body' || g === 'extra') return 'body';
+  if (n === 'skull_back') return 'skull';
   if (n === 'face' || n === 'ear_L' || n === 'ear_R' || g === 'head') return 'head';
   return 'face';
 }
