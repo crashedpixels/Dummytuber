@@ -96,12 +96,11 @@ keep(im, 'ear_R', CX - 420, 993); keep(im.transpose(Image.FLIP_LEFT_RIGHT), 'ear
 D = 300; im, d = canvas(D, D)
 def disc(r, c, dx=0, dy=0): d.ellipse([(D / 2 - r + dx) * S, (D / 2 - r + dy) * S, (D / 2 + r + dx) * S, (D / 2 + r + dy) * S], fill=(*c, 255))
 def ring(r, wd, a0, a1, c): d.arc([(D / 2 - r) * S, (D / 2 - r) * S, (D / 2 + r) * S, (D / 2 + r) * S], a0, a1, fill=(*c, 255), width=wd * S)
-disc(149, INK[:3]); disc(140, (238, 172, 40)); ring(140, 11, 200, 320, (255, 220, 110)); ring(140, 11, 20, 130, (186, 120, 24)); disc(129, INK[:3]); disc(123, (66, 68, 75)); ring(123, 9, 195, 305, (134, 137, 145)); ring(123, 7, 30, 130, (42, 43, 48))
-disc(108, (52, 54, 60))
-for a in (40, 130, 220, 310): ring(116, 16, a - 7, a + 7, (28, 28, 32))                                        # notches
-disc(86, INK[:3]); disc(80, (60, 62, 69)); ring(80, 7, 190, 300, (112, 115, 123)); disc(70, (44, 45, 51))
-g = Image.new('L', im.size); ImageDraw.Draw(g).ellipse([(D / 2 - 68) * S, (D / 2 - 68) * S, (D / 2 + 68) * S, (D / 2 + 68) * S], fill=255); g2 = Image.new('L', im.size); ImageDraw.Draw(g2).polygon([(x * S, y * S) for x, y in ((70, 150), (175, 60), (215, 85), (95, 205))], fill=255)
-im.paste((66, 68, 76, 255), mask=Image.fromarray(np.minimum(np.asarray(g), np.asarray(g2))))                      # a sheen across the middle
+disc(149, INK[:3]); disc(140, (238, 172, 40)); ring(140, 9, 200, 320, (255, 220, 110)); ring(140, 9, 20, 130, (186, 120, 24)); disc(131, INK[:3])
+LOGO = 120; box = [(D / 2 - LOGO) * S, (D / 2 - LOGO) * S, (D / 2 + LOGO) * S, (D / 2 + LOGO) * S]      # the crash logo, the same way round as on his forehead
+disc(LOGO, (255, 207, 33)); ring(LOGO, 10, 185, 265, (255, 230, 120)); ring(LOGO, 12, 5, 85, (232, 166, 32))
+for a in (270, 90): d.pieslice(box, a, a + 90, fill=(35, 36, 32, 255))
+ring(LOGO, 8, 275, 355, (62, 63, 60))
 im = small(im); keep(im, 'earcap_R', CX - D // 2, 1158 - D // 2); keep(im, 'earcap_L', CX - D // 2, 1158 - D // 2)
 # ---- underside of the jaw: its front edge is at the top
 w, h = 480, 160; im, d = canvas(w, h); poly(d, [(0, 0), (w, 0), (w, h), (0, h)], INK); poly(d, [(0, 0), (w, 0), (w, h - 9), (0, h - 9)], (44, 45, 50, 255)); poly(d, [(150, 0), (w - 150, 0), (w - 175, h - 9), (175, h - 9)], (60, 61, 67, 255))

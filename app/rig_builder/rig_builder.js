@@ -194,7 +194,9 @@ export function build(project, opts = {}) {
     }
     const z = front(x / HA, v), p = at(c, x, y, z), q = Math.abs(x) / HA / Math.max(0.3, width(v));
     p[1] -= 0.8 * Math.max(0, deep(v) - z) * smooth((1.02 - q) / 0.25) * Math.cos(a) * Math.sin(angles(c)[1]);      // brows and eyes stay level on a nod
-    return v > -0.1 && x * far <= 0 ? p : inside(c, p, Math.hypot(x, y) / reach(headEdge(NEUTRAL), Math.atan2(y, x)));
+    if (v > -0.1 && x * far <= 0) return p;
+    const part = Math.abs(Math.sin(a) / Math.sin(TURN)) * smooth((v - 0.05) / 0.25) * smooth((0.97 - v) / 0.3), k = Math.hypot(x, y) / reach(headEdge(NEUTRAL), Math.atan2(y, x));
+    return inside(c, p, 1 + Math.max(0, k - 1) * (1 - Math.min(1, 2 * part)), 5 * HW / 763 * Math.min(1, 2 * part));      // the far jaw plate stays within the outline
   }); };
   // the edge of the whole head as seen now, as a distance from its middle for every direction
   const RAYS = 180, edgeCache = new Map();
@@ -214,10 +216,10 @@ export function build(project, opts = {}) {
       out.push(r); }
     // rounded off a little, so the crown has no corners
     const round = out.map((_, i) => { let t = 0, n = 0; for (let k = -8; k <= 8; k++) { const w = Math.exp(-k * k / 18); t += w * out[(i + k + RAYS) % RAYS]; n += w; } return t / n; });
-    // the far side of a face isn't straight: it dips at the eye, comes out at the cheekbone and goes in at the mouth
+    // the far side of a face isn't straight: it dips at the eye, comes out at the cheekbone and runs in one line down to the chin
     const a = angles(c)[0], part = Math.abs(Math.sin(a) / Math.sin(TURN)), hill = (v, m, w) => Math.exp(-(((v - m) / w) ** 2)), lift = c.ParamAngleY / 30 * 0.27;
     for (let i = 0; i < RAYS; i++) { const p = i / RAYS * 2 * Math.PI; if (Math.cos(p) * a <= 0) continue;
-      const v = round[i] * Math.sin(p) / HB + lift; round[i] += part * Math.min(1, Math.abs(Math.cos(p)) * 3) * HW / 763 * (-9 * hill(v, 0.1, 0.14) - 7 * hill(v, 0.42, 0.16) - 14 * hill(v, 0.68, 0.14) + 4 * hill(v, 0.95, 0.09)); }
+      const v = round[i] * Math.sin(p) / HB + lift; round[i] += part * Math.min(1, Math.abs(Math.cos(p)) * 3) * HW / 763 * (-8 * hill(v, 0.1, 0.15) - 15 * hill(v, 0.8, 0.24)); }
     edgeCache.set(key, round); return round;
   };
   const edgeX = (c, side, y) => {      // where the edge of the head is at a height on the canvas
@@ -225,8 +227,8 @@ export function build(project, opts = {}) {
   };
   const NEUTRAL = { ParamAngleX: 0, ParamAngleY: 0 };
   const reach = (E, p) => { const q = ((p / (2 * Math.PI)) % 1 + 1) % 1 * RAYS, i = Math.floor(q), f = q - i; return E[i % RAYS] * (1 - f) + E[(i + 1) % RAYS] * f; };
-  const inside = (c, p, k = 1) => {      // nothing of the head sticks out past its edge (k: where it was at rest, 1 is the edge)
-    const x = p[0] - HC[0], y = p[1] - HC[1], l = Math.hypot(x, y), m = Math.max(1, k) * reach(headEdge(c), Math.atan2(y, x)); return l > m ? [HC[0] + x / l * m, HC[1] + y / l * m] : p;
+  const inside = (c, p, k = 1, gap = 0) => {      // nothing of the head sticks out past its edge (k: where it was at rest, 1 is the edge)
+    const x = p[0] - HC[0], y = p[1] - HC[1], l = Math.hypot(x, y), m = Math.max(1, k) * reach(headEdge(c), Math.atan2(y, x)) - gap; return l > m ? [HC[0] + x / l * m, HC[1] + y / l * m] : p;
   };
   const jaw = (c, y) => 30 * HW / 763 * (c.ParamMouthOpenY || 0) * smooth((y - HC[1] - 0.62 * HB) / (0.36 * HB));      // the chin drops when he opens his mouth
   const wholeHead = (c, P) => { const E = headEdge(c), E0 = headEdge(NEUTRAL); return P.map(([X, Y]) => {      // the part inside the edge stretches, the outline around it keeps its thickness
@@ -420,7 +422,7 @@ export function build(project, opts = {}) {
   const YAWP = ['ParamAngleX', 'ParamAngleY'], K = HW / 763;
   const JAWP = [...YAWP, 'ParamMouthOpenY'], openHead = (c, P) => {      // only the chin drops: the throat behind it stays where it is
     const cx = at(c, 0, 0.95 * HB, front(0, 0.95))[0], turn = Math.abs(Math.sin(angles(c)[0]) / Math.sin(TURN)), back = -Math.sign(angles(c)[0]);
-    return wholeHead(c, P).map(([x, y], i) => { const d = (x - cx) / HA, w = (d * back > 0 ? 0.5 - 0.12 * turn : 0.5); return [x, y + jaw(c, P[i][1]) * (1 - smooth((Math.abs(d) - 0.12) / w))]; });
+    return wholeHead(c, P).map(([x, y], i) => { const d = (x - cx) / HA, near = d * back > 0 ? Math.min(1, 2 * turn) : 0; return [x, y + jaw(c, P[i][1]) * (1 - near * smooth((Math.abs(d) - 0.12) / 0.38))]; });
   };
   SPECS.head_line = { params: JAWP, fn: openHead };
   SPECS.head_base = { params: JAWP, fn: openHead };
@@ -437,7 +439,8 @@ export function build(project, opts = {}) {
     const E = LAYERS['ear_' + s], EY = E && E.y + E.h / 2, OUT = 1.075 * HA, R1 = 132 * K, R0 = 152 * K, AHEAD = 26 * K;
     const lean = (y) => -0.11 * (y - EY);                                  // it leans in towards the jaw
     const hide = (c, q, v) => {  // the far ear goes behind the head: what's behind it lies flat at the edge
-      q = [q[0] - side * 0.27 * HA * Math.abs(Math.sin(angles(c)[0])), q[1]]; const lim = edgeX(c, side, q[1]) + side * 5 * K; return [side > 0 ? Math.max(q[0], lim) : Math.min(q[0], lim), q[1]];
+      q = [q[0] - side * 0.27 * HA * Math.abs(Math.sin(angles(c)[0])), q[1]]; let lim = edgeX(c, side, q[1]) + side * 5 * K; const mid = at(c, 0, EY - HC[1], 0)[1];
+      q[1] += (mid - q[1]) * smooth(((lim - q[0]) * side / HA - 0.12) / 0.12); lim = edgeX(c, side, q[1]) + side * 5 * K; return [side > 0 ? Math.max(q[0], lim) : Math.min(q[0], lim), q[1]];
     };
     SPECS['ear_' + s] = { params: YAWP, fn: (c, P) => P.map(([X, Y]) => {
       const u = side < 0 ? 1 - (X - E.x) / E.w : (X - E.x) / E.w, h = clip((Y - EY) / (E.h / 2), -1, 1), r = R0 + (R1 + 7 * K - R0) * u * u - 7 * K * Math.max(0, (u - 0.75) / 0.25) ** 2 - 10 * K * Math.max(0, (0.2 - u) / 0.2) ** 2, dy = (0.45 * h + 0.55 * Math.sin(h * Math.PI / 2)) * r,      // the edges of the drum are rounded
