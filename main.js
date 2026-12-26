@@ -11,6 +11,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 
 const NAME = 'CrashDummyVillain';
 const APP_DIR = path.join(__dirname, 'app');                 // read-only inside the package
@@ -30,6 +31,22 @@ function setupData() {
   EDITS = path.join(PROJECT, 'edits.json');
   ORIG = path.join(PROJECT, 'originals');
   IMPORTED = path.join(PROJECT, 'imported.json');
+}
+
+// The model is copied only once, so an update of the app doesn't touch it. Offer the new one when they differ, once for each new one.
+const mocHash = (dir) => { try { return crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, 'models', NAME, NAME + '.moc3'))).digest('hex'); } catch (e) { return ''; } };
+function resetModel() {          // what was there goes to a backup folder
+  const bk = path.join(DATA, 'reset-backup-' + Date.now()); fs.mkdirSync(bk);
+  for (const d of ['models', 'rig_project']) { if (fs.existsSync(path.join(DATA, d))) fs.renameSync(path.join(DATA, d), path.join(bk, d)); }
+  setupData(); win.reload();
+}
+async function offerModelUpdate() {
+  const newest = mocHash(DEFAULTS), mine = mocHash(DATA), seenFile = path.join(DATA, 'model-offered.txt');
+  if (!newest || !mine || newest === mine || (fs.existsSync(seenFile) && fs.readFileSync(seenFile, 'utf8') === newest)) return;
+  const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Keep mine', 'Update'], defaultId: 1, cancelId: 0,
+    message: 'Update CrashDummyVillain?', detail: 'Your model is different from the one in this version of DummyTuber. It may be older, which can make his arms look wrong while he holds a controller.\n\nIf you changed him in the rig editor, updating undoes that. Your current model and rig edits are kept in a backup folder in the data folder.' });
+  fs.writeFileSync(seenFile, newest);
+  if (r.response === 1) resetModel();
 }
 
 // ------------------------------------------------------------ project API (same as editor_server.py)
@@ -217,9 +234,7 @@ function menu() {
         const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Cancel', 'Reset'], defaultId: 0, cancelId: 0,
           message: 'Reset to the original model?', detail: 'Your rig edits, added parts and installed model are moved to a backup folder in the data folder, and the original model comes back.' });
         if (r.response !== 1) return;
-        const bk = path.join(DATA, 'reset-backup-' + Date.now()); fs.mkdirSync(bk);
-        for (const d of ['models', 'rig_project']) { if (fs.existsSync(path.join(DATA, d))) fs.renameSync(path.join(DATA, d), path.join(bk, d)); }
-        setupData(); win.reload();
+        resetModel();
       } },
       { type: 'separator' }, isMac ? { role: 'close' } : { role: 'quit' } ] },
     { label: 'View', submenu: [
@@ -280,6 +295,7 @@ app.whenReady().then(async () => {
   });
   menu();
   createWindow(process.argv.includes('--edit') ? '?edit=1' : '');
+  win.webContents.once('did-finish-load', () => setTimeout(() => { if (win && !win.isDestroyed()) offerModelUpdate().catch((e) => console.error(e)); }, 1500));
   if (process.env.DT_SCREENSHOT) {         // self-test: grab the window after it settles, then quit
     setTimeout(async () => { const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.DT_SCREENSHOT, img.toPNG()); app.quit(); }, +(process.env.DT_WAIT || 12000));
   }

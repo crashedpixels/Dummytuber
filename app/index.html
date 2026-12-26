@@ -1599,12 +1599,12 @@ const heldPad = (() => {
   const scaleOf = () => Math.min(canvas.clientWidth, canvas.clientHeight) * view.zoom;
   const toPixels = ([x, y]) => [canvas.clientWidth / 2 + (x - view.cx) * scaleOf(), canvas.clientHeight / 2 + (y - view.cy) * scaleOf()];
   const fromPixels = ([x, y]) => [(x - canvas.clientWidth / 2) / scaleOf() + view.cx, (y - canvas.clientHeight / 2) / scaleOf() + view.cy];
-  // Arms that hold something are tense, so they hardly sway. CrashDummyVillain's also swing out at the shoulder, which leaves room for the
-  // whole length of his forearms
+  // Arms that hold something are tense, so they hardly sway. They also swing out at the shoulder, which leaves room for the
+  // whole length of the forearms
   const OUT = 7; let held = 0;
   function pose(dt, tracked) {   // tracked: a camera or suit moves the arms. Yours aren't where his are, so they don't count while he holds something
     const own = ownArms(); held = ease(held, on && own ? 1 : 0, dt, 8); if (!own || held < 0.001) return;
-    const out = own.upper.every(hasJoint) ? OUT : 0;
+    const out = own.upper.every((mesh) => mesh >= 0) ? OUT : 0;
     for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in model.index) model.set(id, model.get(id) * (1 - (tracked ? 1 : 0.8) * held) + (id.endsWith('A') ? out * held : 0));
   }
   const SEAT = [0.06, 0.03];     // how far the bent forearm moves in and up, so its elbow sits under the upper arm
