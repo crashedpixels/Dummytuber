@@ -34,7 +34,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
 | `browser/` | Python server and start scripts for the no-install browser version |
 | `tools/model_pipeline/` | Python reference versions of the moc3 writer (`moc3lib.py`) and the rig builder (`build13.py`). `rig_builder.js` started as a port of them. Its head has since become a rounded solid that turns, so the head differs |
-| `tools/model_art/skull_back.py` | Paints the back of his head, which shows when he turns |
+| `tools/model_art/head_parts.py` | Makes the parts of his head that show when he turns or nods: sides, ear pods, noses, jaw underside, back of the skull |
 | `DUMMYDECK_INTEGRATION.md` | How DummyTuber and DummyDeck (formerly OpenDeck) talk to each other |
 
 ## Run from source

@@ -60,6 +60,7 @@ function defaultAttach(n, g) {
   if (/^(forearm|hand)_/.test(n)) return 'forearm_' + n.slice(-1);
   if (g === 'body' || g === 'extra') return 'body';
   if (n === 'skull_back') return 'skull';
+  if (/^(side|earbase|earcap)_[LR]$/.test(n) || n === 'chin_under') return 'turn';
   if (n === 'face' || n === 'ear_L' || n === 'ear_R' || g === 'head') return 'head';
   return 'face';
 }

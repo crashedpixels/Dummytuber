@@ -191,9 +191,109 @@
    "vis": true
   },
   {
+   "name": "chin_under",
+   "cx": 2495.0,
+   "cy": 1484.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
    "name": "face",
    "cx": 2495.5,
    "cy": 1083.5,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "side_R",
+   "cx": 2495.0,
+   "cy": 1085.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "side_L",
+   "cx": 2495.0,
+   "cy": 1085.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "earbase_R",
+   "cx": 2495.0,
+   "cy": 1175.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "earcap_R",
+   "cx": 2495.0,
+   "cy": 1175.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "earbase_L",
+   "cx": 2495.0,
+   "cy": 1175.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "earcap_L",
+   "cx": 2495.0,
+   "cy": 1175.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "nose_side_L",
+   "cx": 2487.0,
+   "cy": 1262.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "nose_side_R",
+   "cx": 2503.0,
+   "cy": 1262.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "nose_low",
+   "cx": 2495.0,
+   "cy": 1290.0,
    "sx": 1,
    "sy": 1,
    "rot": 0,
