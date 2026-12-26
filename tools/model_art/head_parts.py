@@ -34,11 +34,23 @@ _, (iy, ix) = nd.distance_transform_edt(bad, return_indices=True); cont = rgb[iy
 lines = nd.binary_dilation(rgb.max(2) < 175, iterations=4) | (rgb.min(2) > 95)      # don't carry on dark lines or shine
 _, (iy, ix) = nd.distance_transform_edt(bad | (lines & (yy < 660)), return_indices=True); upper = yy < 640; cont[upper] = rgb[iy, ix][upper]
 w = 9.0; cont2 = np.dstack([nd.gaussian_filter(cont[..., k], w) for k in range(3)])
-top = yy < 640; amber = np.array([222, 150, 24.]); k = np.clip(1 - inside / 85, 0, 1)[..., None] ** 1.5 * 0.55
+top = yy < 640; amber = np.array([235, 168, 28.]); k = np.clip(1 - (inside - 18) / 75, 0, 1)[..., None] ** 1.4 * (0.55 + 0.45 * np.clip((330 - yy) / 160, 0, 1))[..., None]      # one color all along the crown, so what comes up behind it matches
 cont2 = cont2 * (1 - k) + amber * k
-rgb[bad & top] = cont2[bad & top]
+rgb[bad & top] = cont2[bad & top]; crown = fill & ~bad & (yy < 330); rgb[crown] = (rgb * (1 - k) + amber * k)[crown]
 low = bad & ~top; rgb[low] = cont[low]
+# the panel lines on the forehead, in full: from the crown to beside the eyes
+over = Image.new('RGBA', (W * S, H * S)); d = ImageDraw.Draw(over); from scipy.interpolate import CubicSpline
+q = np.linspace(100, 446, 80); xs = CubicSpline([100, 123, 186, 303, 390, 446], [113.5, 119, 130.5, 149, 156, 155.5])(q)
+for m in (lambda x: x, lambda x: 2 * mid + 1 - x):
+    d.line([(m(x - 9 * min(1, (446 - y) / 40)) * S, y * S) for x, y in zip(xs, q) if y > 150], fill=(255, 226, 92, 150), width=7 * S)
+    d.line([(m(x) * S, y * S) for x, y in [*zip(xs, q), (95, 524)]], fill=(52, 28, 10, 255), width=4 * S, joint='curve')
+over = np.asarray(over.resize((W, H), Image.LANCZOS)).astype(float); k = over[..., 3:] / 255; rgb = rgb * (1 - k) + over[..., :3] * k
 keep(Image.fromarray(np.dstack([rgb, soft(inside > LINE - 1.5) * 255]).clip(0, 255).astype('uint8'), 'RGBA'), 'face', FX, FY)
+# the light along the crown: it belongs to the edge of the head, wherever that is after a turn
+thick = 32 * np.sin(np.clip((245 - yy) / 245, 0, 1) * np.pi / 2) ** 0.8 - 11 * np.clip(1 - ax / 210, 0, 1)
+rim_a = soft((inside > LINE - 1) & (inside < LINE + thick) & (yy < 245)); g = np.clip((inside - LINE) / 34, 0, 1)[..., None]
+rim_c = np.array([255, 240, 140.]) * (1 - g) + np.array([253, 221, 118.]) * g; y1 = 250
+keep(Image.fromarray(np.dstack([rim_c, rim_a * 255])[:y1].clip(0, 255).astype('uint8'), 'RGBA'), 'head_rim', FX, FY)
 # ---- behind it: the outline of the whole head, and its color where the face ends
 blank = np.zeros((H, W, 4)); blank[..., :3] = INK[:3]; blank[..., 3] = soft(skull) * 255
 keep(Image.fromarray(blank.astype('uint8'), 'RGBA'), 'head_line', FX, FY)

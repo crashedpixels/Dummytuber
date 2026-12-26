@@ -221,6 +221,16 @@
    "vis": true
   },
   {
+   "name": "head_rim",
+   "cx": 2495.5,
+   "cy": 697.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
    "name": "ear_R",
    "cx": 2167.0,
    "cy": 1151.5,

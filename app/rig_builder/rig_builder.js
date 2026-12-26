@@ -33,7 +33,7 @@ const ATTACH_TO = { legs: null, hips: 'Warp_Hips', body: 'Warp_Body', neck: 'War
   arm_R: 'Warp_ArmR', arm_L: 'Warp_ArmL', forearm_R: 'Warp_ForearmR', forearm_L: 'Warp_ForearmL' };
 const LEGS0 = new Set(['shin_R', 'shin_L', 'shoe_R', 'shoe_L', 'knee_R', 'knee_L']);
 const HIPS0 = new Set(['pelvis', 'thigh_R', 'thigh_L']);
-const TURNS = /^(head_line|head_base|chin_under|(temple|ear|earcap)_[LR])$/;      // parts that find their own way around the head
+const TURNS = /^(head_line|head_base|head_rim|chin_under|(temple|ear|earcap)_[LR])$/;      // parts that find their own way around the head
 export function defaultAttach(name, group) {
   if (LEGS0.has(name)) return 'legs';
   if (HIPS0.has(name)) return 'hips';
@@ -162,18 +162,18 @@ export function build(project, opts = {}) {
   // How deep a face is, measured from tracked video of real people (0 is at the ears): nearly flat across the eyes, then a steep drop at
   // the temples; the edge of the jaw runs from the ears forward to the chin.
   const deep = (v) => HA * (v < -0.25 ? 1.03 * Math.pow(clip(1 - Math.pow((-0.25 - v) / 0.71, 2.3), 0, 1), 0.55) : interpLine([[-0.25, 1.03], [0.15, 0.98], [0.45, 1], [0.75, 1.03], [1.02, 0.94]], v));
-  const rim = (v) => deep(v) * 0.8 * smooth((v - 0.25) / 0.75);
-  const fall = (q) => 0.15 * q * q + 0.85 * q ** 5;
+  const rim = (v) => deep(v) * 0.8 * smooth((v - 0.08) / 0.8);
+  const fall = (q, v) => { const j = smooth((v - 0.15) / 0.35), a = 0.15 * q * q + 0.85 * q ** 5; return a + j * (0.45 * q * q + 0.55 * q ** 3 - a); };      // rounder at the jaw, so its plates turn in one piece
   const front = (u, v) => {      // the depth of the face; u is in units of HA
     const q = Math.abs(u) / Math.max(0.3, width(v)), D = deep(v), E = rim(v);
-    return D - (D - E) * (q <= 1 ? fall(q) : 1 + 1.2 * Math.min(0.25, q - 1)) + 0.12 * HA * Math.exp(-(((v - 0.69) / 0.17) ** 2) - (u / 0.3) ** 2);      // the last part: the lips
+    return D - (D - E) * (q <= 1 ? fall(q, v) : 1 + 1.2 * Math.min(0.25, q - 1)) + 0.12 * HA * Math.exp(-(((v - 0.69) / 0.17) ** 2) - (u / 0.3) ** 2);      // the last part: the lips
   };
   const rear = (v) => HA * (1 - smooth((v - 0.15) / 0.6)) * Math.sqrt(1 - clip(-v, 0, 1) ** 2);      // how far the skull goes back
   const outAt = (z, v) => {      // how far out its side is at a depth
     const W = HA * width(v), D = deep(v), E = rim(v);
     if (z <= E) return W * Math.sqrt(Math.max(0, 1 - ((E - z) / Math.max(1, E + rear(v))) ** 2));
     const t = (D - z) / Math.max(1, D - E); if (t <= 0) return 0;
-    let a = 0, b = 1; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (fall(m) < t) a = m; else b = m; } return W * a;
+    let a = 0, b = 1; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (fall(m, v) < t) a = m; else b = m; } return W * a;
   };
   const angles = (c) => [c.ParamAngleX / 30 * TURN, c.ParamAngleY / 30 * NOD];
   const turned = (c, x, y, z) => { const [a, b] = angles(c), z1 = z * Math.cos(a) - x * Math.sin(a); return [(x * Math.cos(a) + (z + SLIDE) * Math.sin(a)), y * (0.5 + 0.5 * Math.cos(b)) - z1 * Math.sin(b)]; };      // the neck carries the head along
@@ -193,7 +193,7 @@ export function build(project, opts = {}) {
     }
     const z = front(x / HA, v), p = at(c, x, y, z), q = Math.abs(x) / HA / Math.max(0.3, width(v));
     p[1] -= 0.8 * Math.max(0, deep(v) - z) * smooth((1.02 - q) / 0.25) * Math.cos(a) * Math.sin(angles(c)[1]);      // brows and eyes stay level on a nod
-    return v > -0.1 ? p : inside(c, p, Math.hypot(x, y) / reach(headEdge(NEUTRAL), Math.atan2(y, x)));
+    return v > -0.1 && x * far <= 0 ? p : inside(c, p, Math.hypot(x, y) / reach(headEdge(NEUTRAL), Math.atan2(y, x)));
   }); };
   // the edge of the whole head as seen now, as a distance from its middle for every direction
   const RAYS = 180, edgeCache = new Map();
@@ -211,6 +211,10 @@ export function build(project, opts = {}) {
       out.push(r); }
     // rounded off a little, so the crown has no corners
     const round = out.map((_, i) => { let t = 0, n = 0; for (let k = -8; k <= 8; k++) { const w = Math.exp(-k * k / 18); t += w * out[(i + k + RAYS) % RAYS]; n += w; } return t / n; });
+    // the far side of a face isn't straight: it dips at the eye, comes out at the cheekbone and goes in at the mouth
+    const a = angles(c)[0], part = Math.abs(Math.sin(a) / Math.sin(TURN)), hill = (v, m, w) => Math.exp(-(((v - m) / w) ** 2)), lift = c.ParamAngleY / 30 * 0.27;
+    for (let i = 0; i < RAYS; i++) { const p = i / RAYS * 2 * Math.PI; if (Math.cos(p) * a <= 0) continue;
+      const v = round[i] * Math.sin(p) / HB + lift; round[i] += part * Math.min(1, Math.abs(Math.cos(p)) * 3) * HW / 763 * (-9 * hill(v, 0.1, 0.14) - 7 * hill(v, 0.42, 0.16) - 14 * hill(v, 0.68, 0.14) + 4 * hill(v, 0.95, 0.09)); }
     edgeCache.set(key, round); return round;
   };
   const edgeX = (c, side, y) => {      // where the edge of the head is at a height on the canvas
@@ -221,6 +225,7 @@ export function build(project, opts = {}) {
   const inside = (c, p, k = 1) => {      // nothing of the head sticks out past its edge (k: where it was at rest, 1 is the edge)
     const x = p[0] - HC[0], y = p[1] - HC[1], l = Math.hypot(x, y), m = Math.max(1, k) * reach(headEdge(c), Math.atan2(y, x)); return l > m ? [HC[0] + x / l * m, HC[1] + y / l * m] : p;
   };
+  const jaw = (c, y) => 34 * HW / 763 * (c.ParamMouthOpenY || 0) * smooth((y - HC[1] - 0.62 * HB) / (0.36 * HB));      // the chin drops when he opens his mouth
   const wholeHead = (c, P) => { const E = headEdge(c), E0 = headEdge(NEUTRAL); return P.map(([X, Y]) => {      // the part inside the edge stretches, the outline around it keeps its thickness
     const x = X - HC[0], y = Y - HC[1], r = Math.hypot(x, y); if (r < 1e-6) return [X, Y];
     const p = Math.atan2(y, x), e0 = reach(E0, p), n = r <= e0 ? r / e0 * reach(E, p) : reach(E, p) + (r - e0); return [HC[0] + x / r * n, HC[1] + y / r * n];
@@ -409,8 +414,11 @@ export function build(project, opts = {}) {
   }
   // ---- the parts of the head that wrap around it. Each is drawn flat; here it gets its place in depth
   const YAWP = ['ParamAngleX', 'ParamAngleY'], K = HW / 763;
-  SPECS.head_line = { params: YAWP, fn: wholeHead };
-  SPECS.head_base = { params: YAWP, fn: wholeHead };
+  const JAWP = [...YAWP, 'ParamMouthOpenY'], openHead = (c, P) => wholeHead(c, P).map(([x, y], i) => [x, y + jaw(c, P[i][1])]);
+  SPECS.head_line = { params: JAWP, fn: openHead };
+  SPECS.head_base = { params: JAWP, fn: openHead };
+  SPECS.head_rim = { params: YAWP, fn: wholeHead };
+  if (LAYERS.head_line) SPECS.face = { params: ['ParamMouthOpenY'], fn: (c, P) => P.map(([x, y]) => [x, y + jaw(c, y)]) };
   for (const [s, side] of [['R', -1], ['L', 1]]) {   // side: where it is on the screen
     SPECS['temple_' + s] = { params: YAWP, fn: (c, P) => P.map(([X, Y]) => {
       const y = Y - HC[1], v = y / HB;
