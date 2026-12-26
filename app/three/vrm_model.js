@@ -188,7 +188,7 @@ export class VRMModel {
     const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
     if (c.width !== w || c.height !== h) { this.renderer.setSize(w, h, false); }
     this.vrm.update(dt);                    // spring bones, look-at, expressions
-    const z = view && view.zoom3 ? view.zoom3 : 1;
+    const z = (view && view.zoom3 ? view.zoom3 : 1) * (view && view.near ? view.near : 1);
     const hgt = this.shot.height / z;
     const dist = hgt / 2 / Math.tan(this.camera.fov * deg / 2);
     this.camera.aspect = w / h;

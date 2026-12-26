@@ -1,6 +1,6 @@
 // Network tracking sources for the DummyTuber desktop app (Electron main process).
 // Each source listens on UDP and turns its packets into one common frame:
-//   face: { yaw (your left is plus), pitch (up is plus), roll (degrees), x, y (head position, arbitrary units), bs: { arkitBlendshape: 0..1 } }
+//   face: { yaw (your left is plus), pitch (up is plus), roll (degrees), x (your left is plus), y, z (head position; z grows with the distance), dist (z is the distance to the camera, in the units of x), bs: { arkitBlendshape: 0..1 } }
 //   body: { torso: { yaw, pitch, roll }, arms: { L: { up, low }, R: { up, low } } }   (L/R = the person's own sides;
 //         up = upper arm swung out from hanging, degrees; low = elbow bend relative to the upper arm, degrees)
 const dgram = require('dgram');
@@ -140,7 +140,7 @@ function vtsPhoneSource(id, opts) {
       for (const b of g('BlendShapes') || []) bs[arkitName(b.k ?? b.name ?? b.n)] = b.v ?? b.value;
       const p = g('Position') || {};
       // the app sends the turn as x (your left is minus) and the nod as y (up is minus)
-      return { face: { yaw: -(r.x || 0), pitch: -(r.y || 0), roll: r.z || 0, x: p.x || 0, y: p.y || 0, bs } };
+      return { face: { yaw: -(r.x || 0), pitch: -(r.y || 0), roll: r.z || 0, x: p.x || 0, y: p.y || 0, z: p.z || 0, bs } };
     },
   };
 }
@@ -164,7 +164,7 @@ function ifmSource(id, opts) {
         if (m) bs[arkitName(m[1])] = Number(m[2]) / 100;
       }
       if (!head) return {};
-      return { face: { pitch: head[0], yaw: head[1], roll: head[2], x: head[3] || 0, y: head[4] || 0, bs } };
+      return { face: { pitch: head[0], yaw: head[1], roll: head[2], x: head[3] || 0, y: head[4] || 0, z: head[5] || 0, bs } };
     },
   };
 }
@@ -180,7 +180,7 @@ function osfSource(id, opts) {
       if (!success) return {};
       o += 16;                                               // quaternion
       const ex = buf.readFloatLE(o), ey = buf.readFloatLE(o + 4), ez = buf.readFloatLE(o + 8); o += 12;
-      const tx = buf.readFloatLE(o), ty = buf.readFloatLE(o + 4); o += 12;
+      const tx = buf.readFloatLE(o), ty = buf.readFloatLE(o + 4), tz = buf.readFloatLE(o + 8); o += 12;
       o += 68 * 4 + 68 * 8 + 70 * 12;                        // confidences, 2D points, 3D points
       const f = []; for (let i = 0; i < 14; i++) f.push(buf.readFloatLE(o + 4 * i));
       const wrap = (a) => ((a + 540) % 360) - 180;
@@ -192,7 +192,7 @@ function osfSource(id, opts) {
         browOuterUpLeft: clamp(f[3], 0, 1), browOuterUpRight: clamp(f[6], 0, 1),
         browDownLeft: clamp(-f[3], 0, 1), browDownRight: clamp(-f[6], 0, 1),
       };
-      return { face: { pitch: wrap(ex), yaw: wrap(ey), roll: wrap(ez - 90), x: tx, y: ty, bs } };
+      return { face: { pitch: wrap(ex), yaw: wrap(ey), roll: wrap(ez - 90), x: tx, y: ty, z: tz, dist: true, bs } };
     },
   };
 }

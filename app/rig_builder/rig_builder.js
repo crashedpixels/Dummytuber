@@ -24,6 +24,7 @@ for (const p of PARAMS) KEYS[p[0]] = (p[1] < p[2] && p[2] < p[3]) ? [p[1], p[2],
 KEYS.ParamEyeLOpen = KEYS.ParamEyeROpen = [0, 0.4, 1];
 KEYS.ParamMouthOpenY = [0, 0.3, 1];
 for (const p of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) KEYS[p] = [-10, -5, 0, 5, 10];   // finer keys keep big swings rigid
+KEYS.ParamBodyAngleZ = [-10, -5, 0, 5, 10];
 KEYS.ParamAngleX = KEYS.ParamAngleY = [-30, -20, -10, 0, 10, 20, 30];      // and make the head's turn round
 const ARM_DEG = 3.0, FARM_DEG = 4.0;   // degrees per unit: +/-30 at the shoulder, +/-40 at the elbow (body tracking)
 const PIDX = Object.fromEntries(PARAMS.map((p, i) => [p[0], i]));
@@ -134,7 +135,7 @@ export function build(project, opts = {}) {
   const HIP_Y = ANC.HIP_Y, HIP = [FCX, HIP_Y], SHOULDER_Y = ANC.SHOULDER_Y;
   const CHIN_Y = LAYERS.face.y + LAYERS.face.h;
   const NECK = [FCX, CHIN_Y - 0.06 * LAYERS.face.h];
-  const N_BODY = 7, N_HEAD = 36, N_FACE = 5, N_NECK = 6, N_HIPS = 6, N_ROT = 2;
+  const N_BODY = 7, N_HEAD = 36, N_FACE = 5, N_NECK = 6, N_HIPS = 6, N_ROT = 2, LEAN = 1.1;      // LEAN: degrees per unit
   const HW = LAYERS.face.w, S_ = HW / 763.0;
 
   const bodyWarp = (c) => BODY_RECT.grid(N_BODY).map(([x, y]) => {
@@ -253,7 +254,7 @@ export function build(project, opts = {}) {
   const KNEE_Y = Math.min(LAYERS.knee_R.y, LAYERS.knee_L.y) + 60 * S_;
   const hipsWarp = (c) => {
     const P = HIPS_RECT.grid(N_HIPS);
-    const R = rot(P, HIP, 0.5 * c.ParamBodyAngleZ);
+    const R = rot(P, HIP, LEAN * c.ParamBodyAngleZ);
     const pelBot = LAYERS.pelvis.y + LAYERS.pelvis.h;
     return P.map(([x, y], i) => { const t = smooth((KNEE_Y - y) / (KNEE_Y - pelBot)); return [x + t * (R[i][0] - x), y + t * (R[i][1] - y)]; });
   };
@@ -267,7 +268,7 @@ export function build(project, opts = {}) {
   }
   const BROT_RECT = union(UPPER.concat(HEADL), 400);
   const HROT_RECT = union(HEADL, 120);
-  const bodyRot = (c) => rot(BROT_RECT.grid(N_ROT), HIP, 0.5 * c.ParamBodyAngleZ);
+  const bodyRot = (c) => rot(BROT_RECT.grid(N_ROT), HIP, LEAN * c.ParamBodyAngleZ);
   const DROP = LAYERS.head_line ? 0.03 * HW : 0;      // the head sits a little into the neck, and more so when he looks up
   const headRot = (c) => {
     const p = bilinear(bodyWarp(c), N_BODY, BODY_RECT, [NECK])[0], dx = p[0] - NECK[0], dy = p[1] - NECK[1];

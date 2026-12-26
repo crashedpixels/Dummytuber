@@ -229,6 +229,7 @@
     <div class="row"><label style="width:84px">Head range</label><input id="sensHead" type="range" min="0.5" max="2" step="0.05" value="1.2"></div>
     <div class="row"><label style="width:84px">Smoothing</label><input id="smooth" type="range" min="0" max="0.95" step="0.01" value="0.55"></div>
     <div class="row"><label style="width:84px">Mouth gain</label><input id="sensMouth" type="range" min="0.5" max="3" step="0.05" value="1.6"></div>
+    <div class="row" title="How far he leans when you move sideways, closer or back"><label style="width:84px">Body range</label><input id="sensBody" type="range" min="0.3" max="2" step="0.05" value="1"></div>
     <div class="row"><label style="width:84px">Arm range</label><input id="sensArm" type="range" min="0.3" max="2" step="0.05" value="1"></div>
     <div class="row">
       <label><input type="checkbox" id="mirror" checked> Mirror</label>
@@ -724,7 +725,7 @@ function uploadModel(model, images, prebuilt) {
   return { textures, meshes };
 }
 
-const view = { cx: 0, cy: 0, zoom: 1 };     // zoom = canvas-units visible across the shorter screen side ^-1
+const view = { cx: 0, cy: 0, zoom: 1, near: 1, faceX: 0, faceY: 0 };     // zoom = canvas-units visible across the shorter screen side ^-1
 function drawMesh(model, a, opacity, alphaTest) {
   const g = gpu.meshes[a];
   gl.bindBuffer(gl.ARRAY_BUFFER, g.posBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, heldPad.bend(a) || model.meshPts[a]);
@@ -748,8 +749,8 @@ function render(model) {
   if (!model || !gpu) return;
   gl.useProgram(prog);
   gl.enableVertexAttribArray(loc.aPos); gl.enableVertexAttribArray(loc.aUv);
-  const s = Math.min(w, h);
-  gl.uniform4f(loc.uView, view.cx, view.cy, 2 * view.zoom * s / w, 2 * view.zoom * s / h);
+  const s = Math.min(w, h), V = seen();
+  gl.uniform4f(loc.uView, V.cx, V.cy, 2 * V.zoom * s / w, 2 * V.zoom * s / h);
   gl.uniform1i(loc.uTex, 0); gl.activeTexture(gl.TEXTURE0);
   gl.enable(gl.BLEND);
   const order = [...Array(model.nMesh).keys()].sort((a, b) => (heldPad.inFront(a) - heldPad.inFront(b)) || (model.meshOrder[a] - model.meshOrder[b]) || (model.rank[a] - model.rank[b]));
@@ -959,6 +960,8 @@ addEventListener('keydown', (e) => {
   if (e.key === '0') toggleExpr(-1);
   if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide-ui');
 });
+// leaning into the camera makes the whole avatar bigger, around the face (near: 1 is where you normally sit)
+const seen = () => { const k = view.near || 1; return { cx: view.faceX + (view.cx - view.faceX) / k, cy: view.faceY + (view.cy - view.faceY) / k, zoom: view.zoom * k }; };
 function frame(which) {
   if (!model) return;
   if (model.is3D) { model.frame(which); view.px3 = 0; view.py3 = 0; view.zoom3 = 1; return; }
@@ -971,7 +974,7 @@ function frame(which) {
   if (which === 'upper') span = bh * 0.42;
   if (which === 'face') span = bh * 0.2;
   view.cx = (x0 + x1) / 2; view.cy = top + span / 2 - (which === 'full' ? 0 : span * 0.02);
-  view.zoom = 1 / (span * 1.08);
+  view.zoom = 1 / (span * 1.08); view.faceX = view.cx; view.faceY = y0 + bh * 0.09;
 }
 document.querySelectorAll('[data-frame]').forEach((b) => b.onclick = () => frame(b.dataset.frame));
 // pan / zoom
@@ -1113,8 +1116,7 @@ function readFace(nowMs) {
   const pitch = Math.asin(clamp(r(1, 2), -1, 1)) * 180 / Math.PI;
   const roll = Math.atan2(r(1, 0), r(1, 1)) * 180 / Math.PI;
   const lm = res.faceLandmarks[0];
-  const nose = lm[1];
-  tracking.raw = { yaw, pitch, roll, x: nose.x, y: nose.y };
+  tracking.raw = { yaw, pitch, roll, x: d[12], y: d[13], z: d[14], dist: true };      // the head's place, in cm from the camera
   tracking.last = { bs, ...tracking.raw, lm };
   HUB.put('webcam', { face: tracking.last });
   return tracking.last;
@@ -1128,7 +1130,10 @@ const HUB = {
   put(id, fr) {
     const S = this.src[id] || (this.src[id] = { n: 0 });
     const t = performance.now();
-    if (fr.face) { S.face = fr.face; S.tf = t; }
+    if (fr.face) {
+      const f = S.face = fr.face; S.tf = t;
+      if (!S.p0 || S.p0.n < 30) { const p = S.p0 || (S.p0 = { x: 0, z: 0, n: 0 }); p.n++; p.x += (f.x - p.x) / p.n; p.z += ((f.z || 0) - p.z) / p.n; f.p0 = p; } else f.p0 = S.p0;      // where you sat when it started
+    }
     if (fr.body) { S.body = fr.body; S.tb = t; }
     S.n++;
   },
@@ -1143,7 +1148,7 @@ const HUB = {
   calibrate() {
     let n = 0;
     for (const [id, S] of Object.entries(this.src)) {
-      if (this.fresh(id, 'face')) { const f = S.face; S.nf = { yaw: f.yaw, pitch: f.pitch, roll: f.roll, x: f.x, y: f.y }; n++; }
+      if (this.fresh(id, 'face')) { const f = S.face; S.nf = { yaw: f.yaw, pitch: f.pitch, roll: f.roll, x: f.x, y: f.y, z: f.z || 0 }; n++; }
       if (this.fresh(id, 'body')) {
         const b = S.body; S.nb = { torso: { ...(b.torso || { yaw: 0, pitch: 0, roll: 0 }) }, lean: b.lean || 0, arms: JSON.parse(JSON.stringify(b.arms || {})) };
         if (!this.fresh(id, 'face')) n++;
@@ -1163,10 +1168,13 @@ function bodyToParams(b, n, out) {
     for (const [name, c] of Object.entries(f)) out['ParamHand' + rig + name] = clamp(c, 0, 1);
   }
   if (!b.torso) return;                               // a hands-only frame (webcam fingers without body tracking)
-  out.ParamBodyAngleX = clamp(-wrap180(b.torso.yaw - t0.yaw) * 0.6 * mir * fx, -10, 10);
+  const kb = +$('#sensBody').value, was = out.ParamBodyAngleZ;
+  out.ParamBodyAngleX = clamp(-wrap180(b.torso.yaw - t0.yaw) * 0.6 * mir * fx * kb, -10, 10);
   out.ParamBodyAngleY = clamp(wrap180(b.torso.pitch - t0.pitch) * 0.4, -10, 10);
   const lean0 = (n && n.lean) || 0, tilt = b.lean !== undefined ? (wrap180(b.torso.roll - t0.roll) + (b.lean - lean0)) / 2 : wrap180(b.torso.roll - t0.roll);
-  out.ParamBodyAngleZ = clamp(-tilt * 0.6 * mir * fz, -10, 10);
+  out.ParamBodyAngleZ = clamp(-tilt * 0.75 * mir * fz * kb, -10, 10);
+  if (out.ParamAngleZ !== undefined && was !== undefined) out.ParamAngleZ += 1.1 * (was - out.ParamBodyAngleZ);
+  if (out.near === undefined) out.near = clamp(wrap180(b.torso.pitch - t0.pitch) * 0.01 * kb, -0.25, 0.4);
   const k = +$('#sensArm').value;
   for (const side of ['L', 'R']) {
     const a = b.arms && b.arms[side]; if (!a) continue;
@@ -1177,9 +1185,16 @@ function bodyToParams(b, n, out) {
     out['ParamArm' + rig + 'B'] = clamp((a.low - a0.low) * k / 4, -10, 10);
   }
 }
+// the unit differs between trackers, so everything is measured against your distance to the camera
+function headMoved(f, home) {
+  const far = Math.abs(home.z || 0), unit = f.dist ? far : far > 15 && far < 150 || far > 0.15 && far < 1.5 ? far : 0;      // 15-150 cm or 0.15-1.5 m
+  if (f.z === undefined || (f.dist && far < 0.1)) return { aside: 0, closer: 0 };
+  return unit ? { aside: (f.x - home.x) / unit, closer: (unit - Math.abs(f.z)) / unit } : { aside: (f.x - home.x) / 45, closer: ((home.z || 0) - f.z) / 45 };      // measured from a middle, in cm
+}
 const CAL = {};                     // per tracker: learned open/closed ranges for this user
 function faceToParams(f, out, n, srcId = 'webcam', dt = 1 / 30) {
-  n = n || { yaw: f.yaw0 ?? 0, pitch: 0, roll: 0, x: f.x0 ?? 0.5, y: 0.5 };
+  const home = n || f.p0 || { x: f.x, z: f.z || 0 };
+  n = n || { yaw: f.yaw0 ?? 0, pitch: 0, roll: 0 };
   const cal = CAL[srcId] || (CAL[srcId] = makeCalib());
   const k = +$('#sensHead').value, mir = $('#mirror').checked ? 1 : -1;
   const fx = $('#flipX').checked ? -1 : 1, fy = $('#flipY').checked ? -1 : 1, fz = $('#flipZ').checked ? -1 : 1;
@@ -1187,9 +1202,13 @@ function faceToParams(f, out, n, srcId = 'webcam', dt = 1 / 30) {
   const ay = wrap180(f.pitch - n.pitch) * k * fy;
   const az = -wrap180(f.roll - n.roll) * k * mir * fz;
   out.ParamAngleX = ax; out.ParamAngleY = ay; out.ParamAngleZ = az;
-  out.ParamBodyAngleX = ax * 0.3 + (f.x - n.x) * -40 * mir;
+  // the body goes where your head goes: how far you moved, as a part of your distance to the camera
+  const { aside, closer } = headMoved(f, home), kb = +$('#sensBody').value, slide = clamp(-aside * 32 * mir * kb, -10, 10);
+  out.ParamBodyAngleX = clamp(ax * 0.3 + slide * 0.7, -10, 10);
   out.ParamBodyAngleY = ay * 0.2;
-  out.ParamBodyAngleZ = az * 0.3;
+  out.ParamBodyAngleZ = clamp(az * 0.25 * kb + slide, -10, 10);
+  out.near = clamp(Math.sign(closer) * Math.max(0, Math.abs(closer) - 0.02) * kb, -0.25, 0.4);
+  out.ParamAngleZ = az - 1.1 * (out.ParamBodyAngleZ - az * 0.125);      // the head doesn't tip over further than you do
   const b = f.bs || {}, g = (s) => b[s] || 0;
   const geo = faceGeometry(f.lm);
   // eyes: blendshape and lid geometry, each auto-calibrated to this user; the far eye is unreliable when the head is
@@ -1596,9 +1615,9 @@ const heldPad = (() => {
     const { rest, box: [x0, y0, x1, y1] } = restOf(mesh), now = fit(rest, model.meshPts[mesh]), right = mesh === ownArms().upper[1];
     return new Float32Array(JOINT.flatMap(([x, y]) => now([x0 + (right ? 600 - x : x) / 600 * (x1 - x0), y0 + y / 1341 * (y1 - y0)])));
   }
-  const scaleOf = () => Math.min(canvas.clientWidth, canvas.clientHeight) * view.zoom;
-  const toPixels = ([x, y]) => [canvas.clientWidth / 2 + (x - view.cx) * scaleOf(), canvas.clientHeight / 2 + (y - view.cy) * scaleOf()];
-  const fromPixels = ([x, y]) => [(x - canvas.clientWidth / 2) / scaleOf() + view.cx, (y - canvas.clientHeight / 2) / scaleOf() + view.cy];
+  const scaleOf = () => Math.min(canvas.clientWidth, canvas.clientHeight) * seen().zoom;
+  const toPixels = ([x, y]) => [canvas.clientWidth / 2 + (x - seen().cx) * scaleOf(), canvas.clientHeight / 2 + (y - seen().cy) * scaleOf()];
+  const fromPixels = ([x, y]) => [(x - canvas.clientWidth / 2) / scaleOf() + seen().cx, (y - canvas.clientHeight / 2) / scaleOf() + seen().cy];
   // Arms that hold something are tense, so they hardly sway. They also swing out at the shoulder, which leaves room for the
   // whole length of the forearms
   const OUT = 7; let held = 0;
@@ -2202,7 +2221,7 @@ $('#btnRec').onclick = () => {
 const smoothState = {};
 const euro = {};
 let lastT = performance.now(), clockT = 0;
-const app = window.app = { manual: false, step: null, model: () => model, hub: () => HUB };
+const app = window.app = { manual: false, step: null, model: () => model, hub: () => HUB, view: () => view };
 function update(dt, nowMs) {
   if (!model) return;
   clockT += dt;
@@ -2237,6 +2256,7 @@ function update(dt, nowMs) {
     f.minCutoff = minCut; f.beta = 4 / span;
     vals[id] = f.filter(v, dt);
   }
+  view.near = vals.near !== undefined ? 1 + vals.near : 1 + ((view.near || 1) - 1) * Math.exp(-6 * dt); delete vals.near;
   if ($('#autoBlink').checked && !face && !demo.name) autoBlink(dt, vals);
   if ($('#breath').checked) vals.ParamBreath = 0.5 + 0.5 * Math.sin(clockT * 2 * Math.PI / 3.6);
   const rx = reactionOffsets(dt);
@@ -2356,7 +2376,7 @@ app.loadVRM = (url) => loadVRM(url, url.split('/').pop());
 app.loadModel = (base, name) => loadModel(base, name);
 
 // ------------------------------------------------------------------ settings persistence
-const SAVE_IDS = ['sensHead', 'smooth', 'sensMouth', 'micGain', 'micGate', 'sensArm', 'camBody', 'camHands', 'faceFrom', 'bodyFrom', 'mirror', 'flipX', 'flipY', 'flipZ', 'autoBlink', 'idle', 'breath', 'physics', 'bgMode', 'bgColor'];
+const SAVE_IDS = ['sensHead', 'sensBody', 'smooth', 'sensMouth', 'micGain', 'micGate', 'sensArm', 'camBody', 'camHands', 'faceFrom', 'bodyFrom', 'mirror', 'flipX', 'flipY', 'flipZ', 'autoBlink', 'idle', 'breath', 'physics', 'bgMode', 'bgColor'];
 function save() { try { const o = {}; SAVE_IDS.forEach((id) => { const el = $('#' + id); o[id] = el.type === 'checkbox' ? el.checked : el.value; }); localStorage.setItem('dummytuber', JSON.stringify(o)); } catch (e) {} }
 try { const o = JSON.parse(localStorage.getItem('dummytuber') || '{}'); SAVE_IDS.forEach((id) => { if (id in o) { const el = $('#' + id); if (el.type === 'checkbox') el.checked = o[id]; else el.value = o[id]; } }); } catch (e) {}
 SAVE_IDS.forEach((id) => $('#' + id).addEventListener('change', save));
