@@ -78,7 +78,7 @@ function startControl(port, token, allowLan) {
       const url = new URL(req.url, 'http://x');
       const tok = secret('controlToken');
       const given = req.headers['x-dummytuber-token'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
-      if (!tok && fromWebPage(req.headers)) return reply(403, { ok: false, error: 'Requests from web pages need a token (set one in Stream integrations)' });
+      if (!tok && fromWebPage(req.headers)) return reply(403, { ok: false, error: 'Requests from web pages need a token (set one under Connections > Control API)' });
       if (tok && given !== tok) return reply(401, { ok: false, error: 'Token required (X-DummyTuber-Token header or ?token=)' });
       try {
         if (url.pathname === '/api/state' && req.method === 'GET') return reply(200, await runInPage({ type: '_state' }));
@@ -424,7 +424,7 @@ function init({ ipcMain, userData, sendToPage, runAction }) {
     const r = await startControl(port, token, lan);
     if (!r.ok || !moved || !store.deckLinked) return r;
     const put = await deckLink(deckBase(store.deckPort), secret('deckPin'), { port, token }).catch((e) => ({ ok: false, json: { error: e.message } }));
-    return { ...r, deck: put.ok ? 'DummyDeck: updated with the new port and token.' : "DummyDeck still has the old port or token (" + deckError(put) + '). Press "Add DummyTuber page to DummyDeck" when it is running.' };
+    return { ...r, deck: put.ok ? 'Updated with the new port and token.' : "It still has the old port or token (" + deckError(put) + '). Press "Add a DummyTuber page to it" when it is running.' };
   });
   ipcMain.handle('integ:twitchSignIn', (_e, clientId) => twitchSignIn(clientId).catch((e) => { if (!e.cancelled) setStatus('twitch', 'error: ' + e.message); return { ok: false, error: e.message }; }));
   ipcMain.handle('integ:twitchConnect', () => twitchConnect());

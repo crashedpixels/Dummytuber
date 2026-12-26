@@ -4,7 +4,7 @@ DummyDeck (github.com/crashedpixels/DummyDeck, formerly "OpenDeck") is the phone
 The two talk in both directions on the same PC.
 
 ## Add page (DummyTuber → DummyDeck)
-- The **Add DummyTuber page to DummyDeck** button calls DummyDeck's REST API on `127.0.0.1:<port>`; the default port is **8790** (it was 8765 when the project was called OpenDeck).
+- The **Add a DummyTuber page to it** button (under Connections > DummyDeck) calls DummyDeck's REST API on `127.0.0.1:<port>`; the default port is **8790** (it was 8765 when the project was called OpenDeck).
 - **PIN required:** every call sends `X-DummyDeck-Pin: <6-digit PIN>`. DummyDeck no longer lets localhost skip the PIN, because any website could otherwise use that to control the PC. The PIN field is saved (encrypted) after the first successful add.
 - **Steps:**
   1. `GET /api/profiles`
@@ -52,7 +52,7 @@ DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) c
 ## Keeping the two in step
 - Names are matched without regard to case on both sides. The bundled model's expressions are `Angry`, `Shocked` and `SmugWink`; DummyDeck's sample page uses them.
 - DummyDeck's action list is `ops` in `desktop/integrations/dummytuber.py`. It leaves out the separate light settings (it has the presets). `snapshot` puts the avatar's picture on the pad that runs it.
-- After **Add DummyTuber page to DummyDeck** has worked once, changing the Control API's port or token also updates DummyDeck. If DummyDeck isn't running at that moment, DummyTuber says so; press the button again later.
+- After **Add a DummyTuber page to it** has worked once, changing the Control API's port or token also updates DummyDeck. If DummyDeck isn't running at that moment, DummyTuber says so; press the button again later.
 
 ## Notes
 - **Port clash solved:** DummyDeck now defaults to 8790, so it no longer collides with the DummyTuber browser version's 8765.

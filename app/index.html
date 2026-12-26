@@ -60,6 +60,22 @@
   .rule button { padding: 2px 6px; }
   .ig input:not([type=checkbox]) { flex: 1 1 40px; min-width: 0; } .ig #ctlPort, .ig #dcPrefix, .ig #odPort { flex: 0 0 52px; } .ig button { flex: 0 0 auto; }
   .rule input[data-k=name] { flex: 1 1 80px; min-width: 0; } .rule select { max-width: 100%; }
+  /* connections: a card for each, with its state in the heading */
+  .card { border: 1px solid var(--line); border-radius: 8px; margin: 5px 0; padding: 0 9px; background: #21252e; }
+  .card[open] { padding-bottom: 6px; border-color: #3a404c; }
+  .card > summary { display: flex; align-items: center; gap: 9px; list-style: none; padding: 7px 0; }
+  .card > summary::-webkit-details-marker { display: none; }
+  .card > summary span { flex: 1; min-width: 0; } .card > summary b, .card > summary small { display: block; line-height: 1.35; font-weight: 600; }
+  .card > summary small { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .card[open] > summary small { white-space: normal; }
+  .card > summary i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #4a5160; }
+  .card > summary em { font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--dim); }
+  .card[data-state=on] > summary i { background: #3ecf72; } .card[data-state=on] > summary em { color: #7fe0a3; }
+  .card[data-state=wait] > summary i { background: #f2a63b; } .card[data-state=wait] > summary em { color: #f5c27a; }
+  .card[data-state=error] > summary i { background: #ff5f5f; } .card[data-state=error] > summary em { color: #ff9b9b; }
+  .card .step { font-size: 12px; color: var(--dim); margin: 2px 0 6px; } .card a { color: var(--accent); }
+  .card[data-state=on] .setup { display: none; } .card .hint::first-letter { text-transform: uppercase; }
+  .card button.main { border-color: #a8891d; }
+  #connCount { font-weight: 400; margin-left: 4px; }
   /* rig editor */
   #edRef, #edOverlay { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
   #stage canvas#gl { position: relative; z-index: 1; }
@@ -233,50 +249,85 @@
   </details>
 
   <details id="integDetails">
-    <summary>Stream integrations</summary>
-    <div id="integNote" class="hint" style="display:none">Twitch, Streamlabs, StreamElements, DummyPSC, games, Philips Hue, Discord, Stream Deck and DummyDeck need the DummyTuber desktop app. The rules below can still be tried with the Test buttons.</div>
+    <summary>Connections <small id="connCount"></small></summary>
+    <div id="integNote" class="hint" style="display:none">Connections need the DummyTuber desktop app. Rules can still be tried with their Test buttons.</div>
     <div id="integNet">
-      <div class="ed-sec">Control API</div><div class="hint">Stream Deck, DummyDeck and scripts send actions here.</div>
-      <div class="row ig"><label>Port</label><input id="ctlPort" size="6" value="18765"><label>Token</label><input id="ctlToken" size="10" placeholder="optional"><label><input type="checkbox" id="ctlLan"> Allow other devices</label><button id="ctlGo">Restart</button></div>
-      <div class="hint" id="ctlSt"></div>
-      <div class="ed-sec">Twitch</div>
-      <div class="row ig"><label>Client ID</label><input id="twId" size="22" placeholder="from dev.twitch.tv"><button id="twSign">Sign in</button><button id="twGo">Connect</button><button id="twOut">Sign out</button></div>
-      <div class="hint" id="twSt"></div>
-      <div class="hint" id="emSt"></div>
-      <div class="ed-sec">YouTube, through Streamlabs</div>
-      <div class="hint">Super Chats, members and tips. Copy your token in Streamlabs under Settings > API Settings > API Tokens.</div>
-      <div class="row ig"><label>Socket API token</label><input id="slToken" type="password" size="12" placeholder="paste token"><button id="slGo">Connect</button><button id="slOut">Forget</button></div>
-      <div class="hint" id="slSt"></div>
-      <div class="ed-sec">StreamElements</div>
-      <div class="hint">Tips. Copy your JWT token in StreamElements under your account's Channels. It gives full access to your StreamElements account, so don't show it on stream.</div>
-      <div class="row ig"><label>JWT token</label><input id="seToken" type="password" size="12" placeholder="paste token"><button id="seGo">Connect</button><button id="seOut">Forget</button></div>
-      <div class="hint" id="seSt"></div>
-      <div class="ed-sec">Your controller, through DummyPSC</div>
-      <div class="row"><label><input type="checkbox" id="padOn"> Avatar holds a controller that moves with yours</label></div>
-      <div class="row" id="padLook"><label>Hands <select id="padHands"><option value="auto">Match the model</option><option value="robot">Robot</option><option value="human">Human</option></select></label>
-        <label>Controller <select id="padKind"><option value="auto">Match mine</option><option value="ps4">PlayStation 4</option><option value="ps5">PlayStation 5</option><option value="xbox">Xbox</option><option value="switch">Switch Pro</option></select></label>
-        <span id="padTones"><label>Skin</label> <button type="button" data-c="#f1c7a5" title="Light"></button><button type="button" data-c="#d6a077" title="Medium"></button><button type="button" data-c="#a76d45" title="Tan"></button><button type="button" data-c="#6b4028" title="Deep"></button><input type="color" id="padSkin" value="#f1c7a5" title="Any other color"></span><label>Size <input type="range" id="padSize" min="60" max="150" step="5" value="100" style="width:90px"></label></div>
-      <div class="hint" id="padSt"></div>
-      <div class="ed-sec">Counter-Strike 2 and Dota 2</div>
-      <div class="hint">Adds a small file to each game, using Valve's own feature for this. Restart the game afterwards.</div>
-      <div class="row"><button id="gsGo">Set up</button><button id="gsOut">Remove</button></div>
-      <div class="hint" id="gsSt"></div>
-      <div class="ed-sec">Philips Hue</div>
-      <div class="row ig"><label>Bridge address</label><input id="hueIp" size="14" placeholder="empty: find it"><button id="huePair">Pair</button><button id="hueOut">Forget</button></div>
-      <div class="hint" id="hueSt"></div>
-      <div class="ed-sec">Discord</div>
-      <div class="row ig"><label>Bot token</label><input id="dcToken" type="password" size="16" placeholder="(saved)"><label>Prefix</label><input id="dcPrefix" size="2" value="!"></div>
-      <div class="row ig"><label>Channel ID</label><input id="dcChan" size="18" placeholder="any channel"><button id="dcGo">Connect</button></div>
-      <div class="row ig"><label>Webhook</label><input id="dcHook" type="password" size="22" placeholder="for posting (optional)"><button id="dcHookSave">Save</button><button id="dcTest">Post snapshot</button></div>
-      <div class="hint" id="dcSt"></div>
-      <div class="ed-sec">Stream Deck and DummyDeck</div>
-      <div class="row"><button id="sdInstall">Install Elgato Stream Deck plugin</button></div>
-      <div class="row ig"><label>DummyDeck port</label><input id="odPort" size="6" value="8790"><label>PIN</label><input id="odPin" type="password" size="7" maxlength="6" inputmode="numeric" placeholder="6 digits"></div>
-      <div class="row"><button id="odGo" title="Lets rules press DummyDeck pads">Connect to DummyDeck</button><button id="odAdd">Add DummyTuber page to DummyDeck</button></div>
-      <div class="hint">The PIN is shown where DummyDeck runs (its terminal, or Config Studio on this PC). It is saved once it works.</div>
-      <div class="hint" id="odSt"></div>
+      <div class="ed-sec">Streaming</div>
+      <details class="card" data-conn="twitch">
+        <summary><i></i><span><b>Twitch</b><small>Chat, emotes, follows, subs, bits, rewards</small></span><em></em></summary>
+        <div class="step setup">Make an app at <a href="https://dev.twitch.tv/console/apps" target="_blank">dev.twitch.tv</a> (the README shows how) and paste its Client ID.</div>
+        <div class="row ig"><input id="twId" placeholder="Client ID" aria-label="Twitch Client ID"><button id="twSign" class="main">Sign in</button></div>
+        <div class="row" id="twIn"><button id="twGo">Connect</button><button id="twOut">Sign out</button></div>
+        <div class="hint" id="twSt"></div>
+        <div class="hint" id="emSt"></div>
+      </details>
+      <details class="card" data-conn="streamlabs">
+        <summary><i></i><span><b>YouTube</b><small>Super Chats and members, via Streamlabs</small></span><em></em></summary>
+        <div class="step setup">Copy your token in <a href="https://streamlabs.com/dashboard#/settings/api-settings" target="_blank">Streamlabs</a>, under Settings &gt; API Settings &gt; API Tokens.</div>
+        <div class="row ig"><input id="slToken" type="password" placeholder="paste token" aria-label="Streamlabs Socket API token"><button id="slGo" class="main">Connect</button><button id="slOut">Forget</button></div>
+        <div class="hint" id="slSt"></div>
+      </details>
+      <details class="card" data-conn="streamelements">
+        <summary><i></i><span><b>StreamElements</b><small>Tips</small></span><em></em></summary>
+        <div class="step setup">Copy your JWT token on your <a href="https://streamelements.com/dashboard/account/channels" target="_blank">Channels page</a>. It gives full access to your account, so don't show it on stream.</div>
+        <div class="row ig"><input id="seToken" type="password" placeholder="paste token" aria-label="StreamElements JWT token"><button id="seGo" class="main">Connect</button><button id="seOut">Forget</button></div>
+        <div class="hint" id="seSt"></div>
+      </details>
+      <details class="card" data-conn="discord">
+        <summary><i></i><span><b>Discord</b><small>Chat commands, and posting snapshots</small></span><em></em></summary>
+        <div class="row ig"><input id="dcToken" type="password" placeholder="(saved)" aria-label="Discord bot token"><button id="dcGo" class="main">Connect</button></div>
+        <div class="row ig"><label>Commands start with</label><input id="dcPrefix" size="2" value="!"></div>
+        <div class="row ig"><label>Only in channel</label><input id="dcChan" placeholder="ID, or empty for any"></div>
+        <div class="hint" id="dcSt"></div>
+        <div class="step">For posting, paste a channel's webhook address:</div>
+        <div class="row ig"><input id="dcHook" type="password" placeholder="webhook (optional)" aria-label="Discord webhook"><button id="dcHookSave">Save</button><button id="dcTest">Post snapshot</button></div>
+      </details>
+      <div class="ed-sec">Games and lights</div>
+      <details class="card" data-conn="psc">
+        <summary><i></i><span><b>Your controller</b><small>The avatar holds it, via DummyPSC</small></span><em></em></summary>
+        <div class="row"><label><input type="checkbox" id="padOn"> Show it in the avatar's hands</label></div>
+        <div class="row" id="padLook"><label>Hands <select id="padHands"><option value="auto">Match the model</option><option value="robot">Robot</option><option value="human">Human</option></select></label>
+          <label>Controller <select id="padKind"><option value="auto">Match mine</option><option value="ps4">PlayStation 4</option><option value="ps5">PlayStation 5</option><option value="xbox">Xbox</option><option value="switch">Switch Pro</option></select></label>
+          <span id="padTones"><label>Skin</label> <button type="button" data-c="#f1c7a5" title="Light"></button><button type="button" data-c="#d6a077" title="Medium"></button><button type="button" data-c="#a76d45" title="Tan"></button><button type="button" data-c="#6b4028" title="Deep"></button><input type="color" id="padSkin" value="#f1c7a5" title="Any other color"></span><label>Size <input type="range" id="padSize" min="60" max="150" step="5" value="100" style="width:90px"></label></div>
+        <div class="hint" id="padSt"></div>
+      </details>
+      <details class="card" data-conn="games">
+        <summary><i></i><span><b>Counter-Strike 2 and Dota 2</b><small>Kills, deaths, wins, the bomb</small></span><em></em></summary>
+        <div class="step">Adds a small file to each game, using Valve's own feature for this. Restart the game afterwards.</div>
+        <div class="row"><button id="gsGo" class="main">Set up</button><button id="gsOut">Remove</button></div>
+        <div class="hint" id="gsSt"></div>
+      </details>
+      <details class="card" data-conn="hue">
+        <summary><i></i><span><b>Philips Hue</b><small>Lights react to your stream</small></span><em></em></summary>
+        <div class="step setup">Press Pair, then the round button on your Hue Bridge.</div>
+        <div class="row ig"><input id="hueIp" placeholder="bridge address (empty: find it)" aria-label="Hue Bridge address"><button id="huePair" class="main">Pair</button><button id="hueOut">Forget</button></div>
+        <div class="hint" id="hueSt"></div>
+      </details>
+      <div class="ed-sec">Remote control</div>
+      <details class="card" data-conn="deck">
+        <summary><i></i><span><b>DummyDeck</b><small>Pads for the avatar, and from rules</small></span><em></em></summary>
+        <div class="step">The PIN is shown where DummyDeck runs (its terminal, or Config Studio on this PC). It's saved once it works.</div>
+        <div class="row ig"><label>PIN</label><input id="odPin" type="password" size="7" maxlength="6" inputmode="numeric" placeholder="6 digits"><label>Port</label><input id="odPort" size="6" value="8790"></div>
+        <div class="row"><button id="odGo" class="main" title="Lets rules press DummyDeck pads">Connect</button><button id="odAdd">Add a DummyTuber page to it</button></div>
+        <div class="hint" id="odSt"></div>
+      </details>
+      <details class="card" data-conn="streamdeck">
+        <summary><i></i><span><b>Stream Deck</b><small>Keys for expressions, reactions and more</small></span><em></em></summary>
+        <div class="row"><button id="sdInstall" class="main">Install the Elgato plugin</button></div>
+        <div class="hint" id="sdSt"></div>
+      </details>
+      <details class="card" data-conn="control">
+        <summary><i></i><span><b>Control API</b><small>For the two above and for scripts</small></span><em></em></summary>
+        <div class="row ig"><label>Port</label><input id="ctlPort" size="6" value="18765"><label>Token</label><input id="ctlToken" size="10" placeholder="optional"></div>
+        <div class="row"><label><input type="checkbox" id="ctlLan"> Allow other devices</label><button id="ctlGo">Apply</button></div>
+        <div class="hint" id="ctlSt"></div>
+      </details>
     </div>
-    <div class="ed-sec">Rules: when this happens, do that</div>
+  </details>
+
+  <details id="rulesDetails">
+    <summary>Rules</summary>
+    <div class="hint">When this happens, do that.</div>
     <div id="rules"></div>
     <div class="row"><button id="ruleAdd">Add rule</button><button id="ruleEmotes" title="Emotes from Twitch chat fall onto the avatar">Add chat emotes</button><button id="ruleReset">Restore examples</button></div>
     <div class="ed-sec">Recent events</div>
@@ -1969,26 +2020,43 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   // -------- desktop connections
   B.onEvent(onEvent);
   let hueSeen = '';
+  // The heading of a connection's card: how it is, in a word or two
+  const inBrief = (v) => {
+    const t = String(v || 'off');
+    if (/press Sign in once more/.test(t)) return ['wait', 'Sign in again'];
+    if (/controller is off/.test(t)) return ['wait', 'Controller off'];
+    if (/^(connected|receiving|on http)/.test(t)) return ['on', t.startsWith('on') ? 'On' : 'Connected'];
+    if (/^ready/.test(t)) return ['on', 'Ready'];
+    if (/^now press/.test(t)) return ['wait', 'Press the button'];
+    if (/^enter code/.test(t)) return ['wait', 'Enter the code'];
+    if (/^(connecting|looking|reconnecting|disconnected|session refused)/.test(t)) return ['wait', 'Connecting'];
+    return /^(off|no |not signed in)/.test(t) ? ['off', ''] : ['error', 'Needs a look'];
+  };
+  const showCard = (key, [state, words]) => {
+    const card = $(`.card[data-conn=${key}]`); card.dataset.state = state; card.querySelector('em').textContent = words;
+    const n = document.querySelectorAll('.card[data-state=on]:not([data-conn=control])').length;
+    $('#connCount').textContent = n ? `${n} connected` : '';
+  };
+  // What went on, where the card's own heading doesn't already say so
+  const showLine = (id, v) => { $(id).textContent = v; $(id).style.display = v && v !== 'off' && v !== 'connected' ? '' : 'none'; };
+  const signedIn = (yes) => { $('#twIn').style.display = yes ? '' : 'none'; $('#twSign').textContent = yes ? 'Sign in again' : 'Sign in'; };
   const showStatus = (st) => {
-    $('#ctlSt').textContent = 'Control API: ' + st.control;
-    $('#twSt').textContent = 'Twitch: ' + st.twitch;
-    $('#dcSt').textContent = 'Discord: ' + st.discord;
-    $('#emSt').textContent = st.emotes;
-    $('#slSt').textContent = 'Streamlabs: ' + st.streamlabs;
+    for (const [key, id] of [['twitch', '#twSt'], ['streamlabs', '#slSt'], ['streamelements', '#seSt'], ['discord', '#dcSt'], ['psc', '#padSt'], ['games', '#gsSt'], ['hue', '#hueSt'], ['control', '#ctlSt']]) {
+      showLine(id, st[key]); showCard(key, inBrief(st[key]));
+    }
+    showLine('#emSt', st.emotes);
+    if (/^connect/.test(st.twitch)) signedIn(true); else if (st.twitch === 'not signed in') signedIn(false);
     $('#slGo').textContent = /^(connect|disconnected)/.test(st.streamlabs) ? 'Stop' : 'Connect';
-    $('#seSt').textContent = 'StreamElements: ' + st.streamelements;
     $('#seGo').textContent = /^(connect|disconnected|reconnecting)/.test(st.streamelements) ? 'Stop' : 'Connect';
-    $('#padSt').textContent = st.psc === 'off' ? '' : 'DummyPSC: ' + st.psc;
-    $('#gsSt').textContent = 'Games: ' + st.games;
-    $('#hueSt').textContent = 'Hue: ' + st.hue;
     if (st.hue === 'connected' && hueSeen !== st.hue) B.hueLoad().then((r) => { if (r.ok) { hueHas = r; draw(); } });
     hueSeen = st.hue;
     $('#twGo').textContent = /^(connect|disconnected)/.test(st.twitch) ? 'Stop' : 'Connect';
     $('#dcGo').textContent = /^(connect|disconnected)/.test(st.discord) ? 'Stop' : 'Connect';
   };
   B.onStatus(showStatus);
-  B.onTwitchCode((c) => { $('#twSt').textContent = `Twitch: a browser window opened. Enter code ${c.code} at ${c.uri}`; });
+  B.onTwitchCode((c) => { showLine('#twSt', `A browser window opened. Enter code ${c.code} at ${c.uri}`); });
   B.get().then((g) => {
+    signedIn(g.twitchSignedIn);
     if (g.streamelementsHasToken) $('#seToken').placeholder = '(saved)';
     if (g.streamlabsHasToken) $('#slToken').placeholder = '(saved)';
     $('#hueIp').value = g.hueAddress;
@@ -1998,16 +2066,16 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     if (!g.discordHasToken) $('#dcToken').placeholder = 'paste bot token';
     showStatus(g.status);
   });
-  $('#ctlGo').onclick = async () => { const r = await B.control(true, +$('#ctlPort').value || 18765, $('#ctlToken').value.trim(), $('#ctlLan').checked); if (!r.ok) $('#ctlSt').textContent = 'Control API: ' + r.error; if (r.deck) $('#odSt').textContent = r.deck; };
+  $('#ctlGo').onclick = async () => { const r = await B.control(true, +$('#ctlPort').value || 18765, $('#ctlToken').value.trim(), $('#ctlLan').checked); if (!r.ok) showLine('#ctlSt', r.error); if (r.deck) showLine('#odSt', r.deck); };
   $('#twSign').onclick = async () => {
-    const id = $('#twId').value.trim(); if (!id) { $('#twSt').textContent = 'Twitch: paste your Client ID first (see README).'; return; }
+    const id = $('#twId').value.trim(); if (!id) { showLine('#twSt', 'Paste your Client ID first.'); return; }
     const r = await B.twitchSignIn(id); if (r && r.ok) B.auto('twitchAuto', true);
   };
   $('#twGo').onclick = async () => {
     if ($('#twGo').textContent === 'Stop') { await B.twitchStop(false); B.auto('twitchAuto', false); return; }
     const r = await B.twitchConnect(); if (r.ok) B.auto('twitchAuto', true);
   };
-  $('#twOut').onclick = () => { B.twitchStop(true); B.auto('twitchAuto', false); };
+  $('#twOut').onclick = () => { signedIn(false); B.twitchStop(true); B.auto('twitchAuto', false); };
   $('#slGo').onclick = async () => {
     if ($('#slGo').textContent === 'Stop') { await B.streamlabsStop(false); B.auto('streamlabsAuto', false); return; }
     const r = await B.streamlabsConnect($('#slToken').value.trim());
@@ -2045,13 +2113,14 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     const r = await B.discordConnect($('#dcToken').value.trim(), $('#dcPrefix').value.trim() || '!', $('#dcChan').value.trim());
     $('#dcToken').value = ''; if (r.ok) { B.auto('discordAuto', true); $('#dcToken').placeholder = '(saved)'; }
   };
-  $('#dcHookSave').onclick = async () => { await B.discordWebhook($('#dcHook').value.trim()); $('#dcHook').value = ''; $('#dcHook').placeholder = '(saved)'; $('#dcSt').textContent = 'Discord: webhook saved'; };
-  $('#dcTest').onclick = async () => { const r = await runAction({ type: 'discord_post', text: 'Hello from DummyTuber!', snapshot: true }); $('#dcSt').textContent = 'Discord: ' + (r.ok ? 'posted' : r.error); };
-  $('#sdInstall').onclick = () => B.installStreamDeck().then((r) => { $('#odSt').textContent = r.ok ? 'Stream Deck: the plugin installer was opened.' : 'Stream Deck: ' + r.error; });
+  $('#dcHookSave').onclick = async () => { await B.discordWebhook($('#dcHook').value.trim()); $('#dcHook').value = ''; $('#dcHook').placeholder = '(saved)'; showLine('#dcSt', 'Webhook saved.'); };
+  $('#dcTest').onclick = async () => { const r = await runAction({ type: 'discord_post', text: 'Hello from DummyTuber!', snapshot: true }); showLine('#dcSt', r.ok ? 'Posted.' : r.error); };
+  $('#sdInstall').onclick = () => B.installStreamDeck().then((r) => { $('#sdSt').textContent = r.ok ? 'The plugin installer was opened.' : r.error; });
   async function loadPads(report) {
     const r = await B.deckPads(+$('#odPort').value || 8790, $('#odPin').value.trim());
     if (r.ok) { deckPads = r.pads; $('#odPin').value = ''; $('#odPin').placeholder = '(saved)'; draw(); }
-    if (report) $('#odSt').textContent = r.ok ? `DummyDeck: connected. Rules can press its ${r.pads.length} pads.` : 'DummyDeck: ' + r.error;
+    if (r.ok || report) { showCard('deck', r.ok ? ['on', 'Connected'] : ['error', 'Needs a look']); showLine('#odSt', r.ok ? `Rules can press its ${r.pads.length} pads.` : r.error); }
+    else showCard('deck', ['off', 'Not running']);
   }
   $('#odGo').onclick = () => loadPads(true);
   $('#integDetails').addEventListener('toggle', () => { if ($('#integDetails').open && $('#odPin').placeholder === '(saved)') loadPads(false); });
@@ -2106,9 +2175,9 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     btns.push({ label: 'Green', icon: '🟩', color: '#1E7D3A', body: { type: 'background', mode: 'green' } });
     const r = await B.deckAdd(+$('#odPort').value || 8790, $('#odPin').value.trim(), btns);
     if (r.ok) { $('#odPin').value = ''; $('#odPin').placeholder = '(saved)'; }
-    $('#odSt').textContent = r.ok
-      ? `DummyDeck: added a "DummyTuber" page with ${r.buttons} buttons (expressions light up on your phone while on).`
-      : 'DummyDeck: ' + r.error;
+    showLine('#odSt', r.ok
+      ? `Added a "DummyTuber" page with ${r.buttons} buttons (expressions light up on your phone while on).`
+      : r.error);
   };
 })();
 

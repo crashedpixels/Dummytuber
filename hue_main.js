@@ -65,7 +65,7 @@ function createHue({ store, setStatus }) {
   }
   // Calls the paired bridge, looking for it again when the router gave it another address
   async function call(method, path, body) {
-    const s = store.get(); if (!s.key) throw new Error('Pair with the Hue Bridge first (Stream integrations)');
+    const s = store.get(); if (!s.key) throw new Error('Pair with the Hue Bridge first (Connections > Philips Hue)');
     const at = { address: s.address || s.paired, key: s.key, certificate: s.certificate };
     try { return (await request(at, method, path, body)).json.data; } catch (e) {
       if (s.address || !(e.code || e.wrong)) throw e;

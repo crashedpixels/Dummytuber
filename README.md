@@ -5,7 +5,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 ## Layout
 | Path | What it is |
 |---|---|
-| `app/index.html` | The whole app page: moc3 reader and WebGL renderer, physics, expressions, tracking hub, rig editor UI, rules engine, stream integrations panel |
+| `app/index.html` | The whole app page: moc3 reader and WebGL renderer, physics, expressions, tracking hub, rig editor UI, rules engine, connections |
 | `app/three/vrm_model.js` | 3D models (VRM 0.x and 1.0) through three.js and three-vrm. It takes the same standard parameters as a Live2D model and turns them into head, body and arm bones, blinks, gaze, mouth shapes and expressions, so every tracker, motion and Control API action works on 3D too. Also finger curls (webcam hand tracking, VMC finger bones, Kinect v2 open/closed hands) and the 3D lighting presets and controls |
 | `app/vendor/three/` | three.js and @pixiv/three-vrm (MIT) |
 | `app/rig_builder/rig_builder.js` | Builds the rigged `.moc3` and model files from the layer PNGs and `edits.json` (the editor's live rebuild and export use this) |
@@ -51,14 +51,14 @@ npm start
 ## YouTube, through Streamlabs
 Rules can react to Super Chats, new members, gifted memberships, member milestones and Streamlabs tips, the moment Streamlabs reports them. It needs a Streamlabs account with your YouTube channel connected.
 1. In the Streamlabs dashboard, open **Settings > API Settings > API Tokens** and copy **Your Socket API Token**. Keep it private.
-2. Paste it under **Stream integrations > YouTube, through Streamlabs** and press **Connect**.
+2. Paste it under **Connections > YouTube** and press **Connect**.
 
 - Test alerts from the Streamlabs dashboard trigger rules too.
 - **Min money** in a rule is in the viewer's own currency.
 - YouTube chat commands and emotes aren't available, because Streamlabs doesn't pass on chat.
 
 ## StreamElements tips
-In StreamElements, open your account's **Channels** page (https://streamelements.com/dashboard/account/channels), show the secrets and copy the **JWT token**. Paste it under **Stream integrations > StreamElements** and press **Connect**. The token gives full access to your StreamElements account, so treat it like a password.
+In StreamElements, open your account's **Channels** page (https://streamelements.com/dashboard/account/channels), show the secrets and copy the **JWT token**. Paste it under **Connections > StreamElements** and press **Connect**. The token gives full access to your StreamElements account, so treat it like a password.
 
 Ko-fi can't be connected: it only sends tips to a public web address, which an app on your PC doesn't have.
 
@@ -68,7 +68,7 @@ These are rule triggers too. If you signed in to Twitch before they were added, 
 In a rule's text, `{input}` is the goal's description, the poll's or prediction's title, or the winning answer when it ends. Twitch doesn't say when an ad break is over, so **Twitch ads end** goes by its announced length.
 
 ## A controller in the avatar's hands
-With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, tick **Stream integrations > Avatar holds a controller that moves with yours**. It moves with the sticks, buttons and triggers of your real controller, in the window and in OBS. The controller is tipped toward the viewer, so the face buttons, D-pad, sticks, touchpad, shoulder buttons and triggers all show. They're upside down, with left and right swapped, as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press. The index fingers (shoulder buttons) and middle fingers (triggers) are whole. They rest just off their buttons and close onto them in three frames: idle, pressing and holding. The thumbs also reach over to Share and Options. The thumbs swing from their base, and their tips always point toward the middle of the controller. The other two fingers stay around the grip. A rule can show or hide it with **Avatar holds controller**.
+With [DummyPSC](https://github.com/crashedpixels/DummyPSC) running, open **Connections > Your controller** and tick **Show it in the avatar's hands**. It moves with the sticks, buttons and triggers of your real controller, in the window and in OBS. The controller is tipped toward the viewer, so the face buttons, D-pad, sticks, touchpad, shoulder buttons and triggers all show. They're upside down, with left and right swapped, as they are for someone facing you. The thumbs follow the sticks and go to the buttons you press. The index fingers (shoulder buttons) and middle fingers (triggers) are whole. They rest just off their buttons and close onto them in three frames: idle, pressing and holding. The thumbs also reach over to Share and Options. The thumbs swing from their base, and their tips always point toward the middle of the controller. The other two fingers stay around the grip. A rule can show or hide it with **Avatar holds controller**.
 
 - **Hands:** a robot's, in CrashDummyVillain's style, or a human's. **Match the model** gives CrashDummyVillain robot hands and other models human ones.
 - **Controller:** a PlayStation 4, PlayStation 5, Xbox or Switch Pro one, each with its own buttons and thumb positions. **Match mine** shows the one you're using: a PlayStation 5 one needs DummyPSC 0.6.0, and Xbox and Switch Pro ones need 0.7.0.
@@ -95,21 +95,21 @@ For developers: every look is one entry in `LOOKS` in `app/index.html`.
 Rules can also use **Controller: rumble** and **Controller: flash light**. DummyPSC puts your lightbar color back afterwards. If rumble is switched off there, it stays off.
 
 ## Counter-Strike 2 and Dota 2
-Press **Stream integrations > Counter-Strike 2 and Dota 2 > Set up**, then restart the game. Rules can react to your kills, deaths, low health (25 or less), round and match results, and the bomb. This uses Valve's own Game State Integration: a small settings file in each game's `cfg` folder, which **Remove** deletes. Nothing reads the game's memory.
+Press **Connections > Counter-Strike 2 and Dota 2 > Set up**, then restart the game. Rules can react to your kills, deaths, low health (25 or less), round and match results, and the bomb. This uses Valve's own Game State Integration: a small settings file in each game's `cfg` folder, which **Remove** deletes. Nothing reads the game's memory.
 
 - If Dota 2 stays silent, add `-gamestateintegration` to its launch options in Steam.
 - Events are about your own match, not one you're watching.
 - The games send to port 18767 on this PC. `DT_GAMES_PORT` picks another; press **Set up** again after changing it.
 
 ## Chat emotes
-Press **Add chat emotes** under the rules in **Stream integrations**, and the emotes and emoji people post in Twitch chat fall onto your avatar, in the window and in OBS. Moving emotes move.
+Press **Add chat emotes** under **Rules**, and the emotes and emoji people post in Twitch chat fall onto your avatar, in the window and in OBS. Moving emotes move.
 
 - **Twitch chat:** Twitch's own emotes plus the global and channel emotes from 7TV, BetterTTV and FrankerFaceZ. They load when Twitch connects, need no extra sign-in, and new ones are picked up within 10 minutes.
 - **The rule** can be limited to one emote, or to messages with a minimum number of them. Add a cooldown if a busy chat is too much; at most 30 things are in the air at once.
 - **Throw at the avatar** also takes emote names, such as `catJAM`, and can **throw** (the head reacts) or **drop**. `{emotes}` means the ones in the message.
 
 ## Philips Hue
-**Stream integrations > Philips Hue** lets rules change your lights on any event. Press **Pair**, then the round button on your Hue Bridge within a minute. No online account is involved. Then add one of these to a rule:
+**Connections > Philips Hue** lets rules change your lights on any event. Press **Pair**, then the round button on your Hue Bridge within a minute. No online account is involved. Then add one of these to a rule:
 - **Hue lights: flash** blinks in a color for some seconds; the bridge then puts the lights back.
 - **Hue lights: color** and **Hue scene** stay, or go back to how the lights were after the seconds you enter.
 
