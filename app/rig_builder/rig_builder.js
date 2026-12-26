@@ -162,7 +162,7 @@ export function build(project, opts = {}) {
   // How deep a face is, measured from tracked video of real people (0 is at the ears): nearly flat across the eyes, then a steep drop at
   // the temples; the edge of the jaw runs from the ears forward to the chin.
   const deep = (v) => HA * (v < -0.25 ? 1.03 * Math.pow(clip(1 - Math.pow((-0.25 - v) / 0.71, 2.3), 0, 1), 0.55) : interpLine([[-0.25, 1.03], [0.15, 0.98], [0.45, 1], [0.75, 1.03], [1.02, 0.94]], v));
-  const rim = (v) => deep(v) * 0.8 * smooth((v - 0.08) / 0.8);
+  const rim = (v) => deep(v) * (0.8 * smooth((v - 0.08) / 0.8) + 0.13 * smooth((v - 0.6) / 0.3));
   const fall = (q, v) => { const j = smooth((v - 0.15) / 0.35), a = 0.15 * q * q + 0.85 * q ** 5; return a + j * (0.45 * q * q + 0.55 * q ** 3 - a); };      // rounder at the jaw, so its plates turn in one piece
   const front = (u, v) => {      // the depth of the face; u is in units of HA
     const q = Math.abs(u) / Math.max(0.3, width(v)), D = deep(v), E = rim(v);
@@ -426,19 +426,21 @@ export function build(project, opts = {}) {
       const q = at(c, side * outAt(Math.max(z, e), v), y, Math.max(z, e)), last = at(c, side * outAt(e, v), y, e), room = edgeX(c, side, last[1]) + side * (angles(c)[0] * side > 0 ? 8 : 5) * K - last[0];
       return [q[0] + room * smooth(1 - Math.abs(q[0] - last[0]) / (90 * K)), q[1]];     // it reaches the edge of the head exactly
     }) };
-    const EY = LAYERS['ear_' + s] && LAYERS['ear_' + s].y + LAYERS['ear_' + s].h / 2, ER = LAYERS['ear_' + s] && LAYERS['ear_' + s].h / 2;
-    const CAP = 0.88;            // the size of the cap. The housing runs from the head to under the cap
+    // an ear is a drum: its wall is drawn from the front and bent around it, its cap is drawn from the side
+    const E = LAYERS['ear_' + s], EY = E && E.y + E.h / 2, OUT = 1.075 * HA, R1 = 132 * K, R0 = 152 * K, AHEAD = 26 * K;
+    const lean = (y) => -0.11 * (y - EY);                                  // it leans in towards the jaw
     const hide = (c, q, v) => {  // the far ear goes behind the head: what's behind it lies flat at the edge
-      q = [q[0] - side * 0.16 * HA * Math.abs(Math.sin(angles(c)[0])), q[1]]; const e = edgeAt(c, side, v), lim = at(c, side * outAt(e, v), v * HB, e)[0] - side * 4 * K; return [side > 0 ? Math.max(q[0], lim) : Math.min(q[0], lim), q[1]];
+      q = [q[0] - side * 0.27 * HA * Math.abs(Math.sin(angles(c)[0])), q[1]]; const lim = edgeX(c, side, q[1]) + side * 5 * K; return [side > 0 ? Math.max(q[0], lim) : Math.min(q[0], lim), q[1]];
     };
     SPECS['ear_' + s] = { params: YAWP, fn: (c, P) => P.map(([X, Y]) => {
-      const x = X - HC[0], y = Y - HC[1], near = angles(c)[0] * side < 0;
-      const q = at(c, x, y, near ? Math.sqrt(Math.max(0, (165 * K) ** 2 - (Y - EY) ** 2)) * (1 - clip((Math.abs(x) / HA - 0.93) / 0.17, 0, 1)) : 0);
-      return near ? q : angles(c)[0] ? hide(c, q, y / HB) : q;
+      const u = side < 0 ? 1 - (X - E.x) / E.w : (X - E.x) / E.w, h = clip((Y - EY) / (E.h / 2), -1, 1), r = R0 + (R1 + 7 * K - R0) * u * u - 7 * K * Math.max(0, (u - 0.75) / 0.25) ** 2 - 10 * K * Math.max(0, (0.2 - u) / 0.2) ** 2, dy = (0.45 * h + 0.55 * Math.sin(h * Math.PI / 2)) * r,      // the edges of the drum are rounded
+        y = EY + dy - HC[1], near = angles(c)[0] * side < 0;
+      const z = AHEAD + Math.sqrt(Math.max(0, r * r - dy * dy)), base = (0.93 - 0.05 * h) * HA, x = base + (OUT + lean(EY + dy) - base) * u;
+      return near ? at(c, side * x, y, z) : angles(c)[0] ? hide(c, at(c, side * x, y, 0), y / HB) : at(c, side * x, y, 0);
     }) };
     SPECS['earcap_' + s] = { params: YAWP, fn: (c, P) => P.map(([X, Y]) => {
-      const near = angles(c)[0] * side < 0, y = EY - HC[1] + (Y - EY) * CAP, q = at(c, side * 1.09 * HA, y, near ? -(X - FCX) * side * CAP + 100 * K : 0);
-      return near ? q : hide(c, [q[0] - side * 12 * K, q[1]], y / HB);
+      const k = R1 * 1.03 / (150 * K), dz = -(X - FCX) * side * k, dy = (Y - EY) * k, y = EY + dy - HC[1], near = angles(c)[0] * side < 0, dome = 13 * K * (1 - Math.min(1, (dz * dz + dy * dy) / (R1 * R1)));
+      const x = side * (OUT + lean(EY + dy) + (near ? dome : -8 * K)), q = at(c, x, y, near ? AHEAD + dz : 0); return near || !angles(c)[0] ? q : hide(c, q, y / HB);
     }) };
   }
   // the underside of the jaw, from its edge to the throat: only seen from below
@@ -446,18 +448,23 @@ export function build(project, opts = {}) {
     const L = LAYERS.chin_under, q = (X - L.x) / L.w * 2 - 1, t = (Y - L.y) / L.h, xj = q * 0.68, low = WIDE.filter((w) => w[0] > 0.2).map(([v, w]) => [w, v]).reverse(), v = interpLine(low, Math.abs(xj)) - 0.02;
     return inside(c, at(c, (xj * (1 - t) + q * 0.38 * t) * HA, (v * (1 - t) + 0.8 * t) * HB, front(xj, v) * (1 - t) - 0.15 * HA * t));
   }) };
-  // the nose stands out from the face, its tip the most; its underside and the line along its bridge lie flat until he turns or looks up
-  if (LAYERS.nose) {
-    const N = LAYERS.nose, nx = N.x + N.w / 2, jut = (x, y) => { const t = clip((y - N.y) / N.h, 0, 1), u = clip((x - nx) / (N.w / 2), -1, 1); return [95 * K * Math.pow(t, 1.4) * (1 - 0.55 * u * u), 78 * K * Math.pow(t, 1.6) * (1 - 0.35 * u * u)]; };
-    const moved = (c, x, y) => { const [a, b] = angles(c), j = jut(x, y); return [x + j[0] * Math.sin(a), y - j[1] * Math.sin(b)]; };
+  // the nose stands out from the face, its tip the most and its wings the least. Its underside opens when he looks up, and the line
+  // along its bridge runs where the far side turns away
+  if (LAYERS.nose && LAYERS.nose_low) {
+    const N = LAYERS.nose, nx = N.x + N.w / 2, half = (t) => (12 + 38 * t * t) * K, FOOT = N.y + N.h * 0.93;
+    const jut = (x, t) => 125 * K * Math.pow(t, 1.5) * (1 - 0.86 * clip((x - nx) / half(t), -1, 1) ** 2), T = (y) => clip((y - N.y) / (FOOT - N.y), 0, 1);
+    const lift = (c, x, t) => { const b = Math.sin(angles(c)[1]); return jut(x, t) * b * (b > 0 ? 1.15 : 0.5); };
+    const edge = (c, t) => { const a = angles(c)[0], d = Math.sign(a) || 1; let m = 0, at = nx; for (let i = 0; i <= 30; i++) { const x = nx + d * half(t) * i / 30, q = (x - nx) * d + jut(x, t) * Math.abs(Math.sin(a)); if (q > m) { m = q; at = x; } } return [nx + d * m, at]; };
+    const moved = (c, x, y) => { const a = angles(c)[0], t = T(y), [m, from] = edge(c, t); return [a && (x - from) * a > 0 ? m : x + jut(x, t) * Math.sin(a), y - lift(c, x, t)]; };
     SPECS.nose = { params: YAWP, fn: (c, P) => P.map(([x, y]) => moved(c, x, y)) };
     SPECS.nose_low = { params: YAWP, fn: (c, P) => P.map(([x, y]) => {
-      const L = LAYERS.nose_low, t = (y - L.y) / L.h, b = Math.max(0, Math.sin(angles(c)[1])), foot = N.y + N.h * 0.93, q = moved(c, x, foot);
-      return [nx + (q[0] - nx) * (1 - 0.1 * t), foot - 78 * K * b * (1 - t) * (1 - 0.35 * clip((x - nx) / (N.w / 2), -1, 1) ** 2) + 6 * K * b * t];
+      const L = LAYERS.nose_low, t = (y - L.y) / L.h, u = (x - nx) / (L.w / 2), b = Math.max(0, Math.sin(angles(c)[1])), w = half(1) * (0.42 + 0.58 * Math.pow(t, 0.8)), tip = moved(c, nx + u * half(1) * 0.42, FOOT), foot = [nx + u * w, FOOT + 7 * K * (1 - u * u) * Math.min(1, b * 3)];
+      if (!b) return tip;
+      return [foot[0] + (tip[0] - (nx + u * half(1) * 0.42)) * (1 - t), foot[1] * t + (tip[1] * (1 - t))];
     }) };
     for (const [s, side] of [['R', -1], ['L', 1]]) SPECS['nose_line_' + s] = { params: YAWP, fn: (c, P) => P.map(([x, y]) => {
-      const L = LAYERS['nose_line_' + s], t = (y - L.y) / L.h, k = clip(Math.sin(angles(c)[0]) * side / Math.sin(TURN), 0, 1), yy = L.y + t * (N.y + N.h * 0.8 - L.y);
-      const q = moved(c, nx + side * (12 + 26 * t ** 3) * K, yy); return [q[0] + (x - L.x - L.w / 2) * 0.34 * k, q[1]];
+      const L = LAYERS['nose_line_' + s], a = angles(c)[0], t = (y - L.y) / L.h, k = clip(Math.sin(a) * side / Math.sin(TURN), 0, 1), yy = L.y + t * (FOOT - 6 * K - L.y), tt = T(yy);
+      const [m, from] = a * side > 0 ? edge(c, tt) : [nx + side * 12 * K, nx]; return [m + (x - L.x - L.w / 2) * 0.42 * k, yy - lift(c, from, tt)];
     }) };
   }
   for (const n of Object.keys(SPECS)) if (!LAYERS[n]) delete SPECS[n];
@@ -474,7 +481,7 @@ export function build(project, opts = {}) {
     const l = BY[n], big = Math.max(l.w0 * Math.abs(l.sx), l.h0 * Math.abs(l.sy));
     if (n === 'face' && LAYERS.head_line) return 40;      // fine enough to bend around the edge of the head
     if (n === 'face' || n === 'neck') return 10;
-    if (TURNS.test(n) || /^nose_l/.test(n)) return /^(head|temple)/.test(n) ? 24 : 12;
+    if (TURNS.test(n) || (/^nose/.test(n) && LAYERS.nose_low)) return /^(head|temple|ear)/.test(n) ? 24 : 14;
     if (TOPDOWN && /^(eyewhite|iris|lash|lidskin|lidlow)/.test(n)) return 10;
     if (ANC.MOUTH_BACK_TOP !== undefined && n === 'mouth_back') return 10;
     if (/^(mouth|lip|eye|iris|brow|lash|grin|teeth|tongue)/.test(n)) return clip(Math.round(big / 60), 3, 7);

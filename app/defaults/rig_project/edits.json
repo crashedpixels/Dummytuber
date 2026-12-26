@@ -231,26 +231,6 @@
    "vis": true
   },
   {
-   "name": "ear_R",
-   "cx": 2167.0,
-   "cy": 1151.5,
-   "sx": 1,
-   "sy": 1,
-   "rot": 0,
-   "flip": false,
-   "vis": true
-  },
-  {
-   "name": "ear_L",
-   "cx": 2824.0,
-   "cy": 1151.5,
-   "sx": 1,
-   "sy": 1,
-   "rot": 0,
-   "flip": false,
-   "vis": true
-  },
-  {
    "name": "temple_R",
    "cx": 2495.0,
    "cy": 945.0,
@@ -264,6 +244,26 @@
    "name": "temple_L",
    "cx": 2495.0,
    "cy": 945.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "ear_R",
+   "cx": 2123.0,
+   "cy": 1158.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
+   "name": "ear_L",
+   "cx": 2867.0,
+   "cy": 1158.0,
    "sx": 1,
    "sy": 1,
    "rot": 0,
@@ -291,9 +291,19 @@
    "vis": true
   },
   {
+   "name": "nose",
+   "cx": 2495.0,
+   "cy": 1253.0,
+   "sx": 1,
+   "sy": 1,
+   "rot": 0,
+   "flip": false,
+   "vis": true
+  },
+  {
    "name": "nose_low",
    "cx": 2495.0,
-   "cy": 1332.0,
+   "cy": 1320.0,
    "sx": 1,
    "sy": 1,
    "rot": 0,
@@ -303,7 +313,7 @@
   {
    "name": "nose_line_R",
    "cx": 2495.0,
-   "cy": 1257.0,
+   "cy": 1235.0,
    "sx": 1,
    "sy": 1,
    "rot": 0,
@@ -313,17 +323,7 @@
   {
    "name": "nose_line_L",
    "cx": 2495.0,
-   "cy": 1257.0,
-   "sx": 1,
-   "sy": 1,
-   "rot": 0,
-   "flip": false,
-   "vis": true
-  },
-  {
-   "name": "nose",
-   "cx": 2495.0,
-   "cy": 1284.0,
+   "cy": 1235.0,
    "sx": 1,
    "sy": 1,
    "rot": 0,
