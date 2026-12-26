@@ -145,23 +145,7 @@
    "h": 676
   },
   {
-   "name": "skull_back",
-   "group": "head",
-   "x": 2145,
-   "y": 584,
-   "w": 700,
-   "h": 860
-  },
-  {
-   "name": "chin_under",
-   "group": "head",
-   "x": 2285,
-   "y": 1409,
-   "w": 420,
-   "h": 150
-  },
-  {
-   "name": "face",
+   "name": "head_line",
    "group": "head",
    "x": 2114,
    "y": 572,
@@ -169,76 +153,100 @@
    "h": 1023
   },
   {
-   "name": "side_R",
+   "name": "head_base",
    "group": "head",
-   "x": 2056,
-   "y": 578,
-   "w": 878,
-   "h": 1014
+   "x": 2114,
+   "y": 572,
+   "w": 763,
+   "h": 1023
   },
   {
-   "name": "side_L",
+   "name": "chin_under",
    "group": "head",
-   "x": 2056,
-   "y": 578,
-   "w": 878,
-   "h": 1014
+   "x": 2255,
+   "y": 1420,
+   "w": 480,
+   "h": 160
   },
   {
-   "name": "earbase_R",
+   "name": "face",
+   "group": "face",
+   "x": 2114,
+   "y": 572,
+   "w": 763,
+   "h": 1023
+  },
+  {
+   "name": "ear_R",
    "group": "head",
-   "x": 2345,
-   "y": 1025,
-   "w": 300,
-   "h": 300
+   "x": 2114,
+   "y": 1003,
+   "w": 106,
+   "h": 297
+  },
+  {
+   "name": "ear_L",
+   "group": "head",
+   "x": 2771,
+   "y": 1003,
+   "w": 106,
+   "h": 297
+  },
+  {
+   "name": "temple_R",
+   "group": "head",
+   "x": 2330,
+   "y": 770,
+   "w": 330,
+   "h": 350
+  },
+  {
+   "name": "temple_L",
+   "group": "head",
+   "x": 2330,
+   "y": 770,
+   "w": 330,
+   "h": 350
   },
   {
    "name": "earcap_R",
    "group": "head",
-   "x": 2345,
-   "y": 1025,
-   "w": 300,
-   "h": 300
-  },
-  {
-   "name": "earbase_L",
-   "group": "head",
-   "x": 2345,
-   "y": 1025,
-   "w": 300,
-   "h": 300
+   "x": 2359,
+   "y": 1022,
+   "w": 272,
+   "h": 272
   },
   {
    "name": "earcap_L",
    "group": "head",
-   "x": 2345,
-   "y": 1025,
-   "w": 300,
-   "h": 300
-  },
-  {
-   "name": "nose_side_L",
-   "group": "n_mouth",
-   "x": 2436,
-   "y": 1175,
-   "w": 102,
-   "h": 175
-  },
-  {
-   "name": "nose_side_R",
-   "group": "n_mouth",
-   "x": 2452,
-   "y": 1175,
-   "w": 102,
-   "h": 175
+   "x": 2359,
+   "y": 1022,
+   "w": 272,
+   "h": 272
   },
   {
    "name": "nose_low",
    "group": "n_mouth",
-   "x": 2439,
-   "y": 1237,
-   "w": 112,
-   "h": 106
+   "x": 2447,
+   "y": 1300,
+   "w": 96,
+   "h": 64
+  },
+  {
+   "name": "nose_line_R",
+   "group": "n_mouth",
+   "x": 2483,
+   "y": 1172,
+   "w": 24,
+   "h": 170
+  },
+  {
+   "name": "nose_line_L",
+   "group": "n_mouth",
+   "x": 2483,
+   "y": 1172,
+   "w": 24,
+   "h": 170
   },
   {
    "name": "nose",

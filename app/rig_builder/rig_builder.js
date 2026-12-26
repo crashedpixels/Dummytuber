@@ -24,15 +24,16 @@ for (const p of PARAMS) KEYS[p[0]] = (p[1] < p[2] && p[2] < p[3]) ? [p[1], p[2],
 KEYS.ParamEyeLOpen = KEYS.ParamEyeROpen = [0, 0.4, 1];
 KEYS.ParamMouthOpenY = [0, 0.3, 1];
 for (const p of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) KEYS[p] = [-10, -5, 0, 5, 10];   // finer keys keep big swings rigid
-KEYS.ParamAngleX = KEYS.ParamAngleY = [-30, -12, -6, 0, 6, 12, 30];      // and make the head's turn round
+KEYS.ParamAngleX = KEYS.ParamAngleY = [-30, -20, -10, 0, 10, 20, 30];      // and make the head's turn round
 const ARM_DEG = 3.0, FARM_DEG = 4.0;   // degrees per unit: +/-30 at the shoulder, +/-40 at the elbow (body tracking)
 const PIDX = Object.fromEntries(PARAMS.map((p, i) => [p[0], i]));
 
-export const ATTACH_OPTIONS = ['head', 'skull', 'turn', 'face', 'neck', 'body', 'arm_R', 'forearm_R', 'arm_L', 'forearm_L', 'hips', 'legs'];
-const ATTACH_TO = { legs: null, hips: 'Warp_Hips', body: 'Warp_Body', neck: 'Warp_Neck', head: 'Warp_Head', skull: 'Warp_Skull', turn: 'Warp_HeadRot', face: 'Warp_Face',
+export const ATTACH_OPTIONS = ['head', 'turn', 'face', 'neck', 'body', 'arm_R', 'forearm_R', 'arm_L', 'forearm_L', 'hips', 'legs'];
+const ATTACH_TO = { legs: null, hips: 'Warp_Hips', body: 'Warp_Body', neck: 'Warp_Neck', head: 'Warp_Head', turn: 'Warp_HeadRot', face: 'Warp_Face',
   arm_R: 'Warp_ArmR', arm_L: 'Warp_ArmL', forearm_R: 'Warp_ForearmR', forearm_L: 'Warp_ForearmL' };
 const LEGS0 = new Set(['shin_R', 'shin_L', 'shoe_R', 'shoe_L', 'knee_R', 'knee_L']);
 const HIPS0 = new Set(['pelvis', 'thigh_R', 'thigh_L']);
+const TURNS = /^(head_line|head_base|chin_under|(temple|ear|earcap)_[LR])$/;      // parts that find their own way around the head
 export function defaultAttach(name, group) {
   if (LEGS0.has(name)) return 'legs';
   if (HIPS0.has(name)) return 'hips';
@@ -40,8 +41,7 @@ export function defaultAttach(name, group) {
   if (/^(arm|shoulder)_/.test(name)) return 'arm_' + name.slice(-1);
   if (/^(forearm|hand)_/.test(name)) return 'forearm_' + name.slice(-1);
   if (group === 'body' || group === 'extra') return 'body';
-  if (name === 'skull_back') return 'skull';
-  if (/^(side|earbase|earcap)_[LR]$/.test(name) || name === 'chin_under') return 'turn';      // each finds its own way around the head
+  if (TURNS.test(name)) return 'turn';
   if (name === 'face' || name === 'ear_L' || name === 'ear_R' || group === 'head') return 'head';
   return 'face';
 }
@@ -134,7 +134,7 @@ export function build(project, opts = {}) {
   const HIP_Y = ANC.HIP_Y, HIP = [FCX, HIP_Y], SHOULDER_Y = ANC.SHOULDER_Y;
   const CHIN_Y = LAYERS.face.y + LAYERS.face.h;
   const NECK = [FCX, CHIN_Y - 0.06 * LAYERS.face.h];
-  const N_BODY = 7, N_HEAD = 12, N_FACE = 5, N_NECK = 6, N_HIPS = 6, N_ROT = 2;
+  const N_BODY = 7, N_HEAD = 20, N_FACE = 5, N_NECK = 6, N_HIPS = 6, N_ROT = 2;
   const HW = LAYERS.face.w, S_ = HW / 763.0;
 
   const bodyWarp = (c) => BODY_RECT.grid(N_BODY).map(([x, y]) => {
@@ -148,41 +148,72 @@ export function build(project, opts = {}) {
     x = x + (x - FCX) * br * 0.01 * w;
     return [x, y];
   });
-  // The head is a rounded solid that turns around its middle: every point has a depth, so the near side opens up, the far side closes
-  // and the features travel towards where he looks.
-  const F = LAYERS.face, HC = [FCX, F.y + 0.48 * F.h], HA = 0.45 * HW, HB = 0.5 * F.h, TURN = 32 * Math.PI / 180, NOD = 27 * Math.PI / 180, DEPTH = 0.8 * HA;
+  // The head is a rounded solid that turns around its middle. Every point has a depth: x, y and z are measured from the middle, z towards
+  // the viewer. What turns out of sight is folded flat against the edge, so parts never fade: they only change shape.
+  const interpLine = (L, x) => {
+    if (x <= L[0][0]) return L[0][1];
+    for (let i = 1; i < L.length; i++) if (x <= L[i][0]) { const t = (x - L[i - 1][0]) / (L[i][0] - L[i - 1][0]); return L[i - 1][1] + t * (L[i][1] - L[i - 1][1]); }
+    return L[L.length - 1][1];
+  };
+  const F = LAYERS.face, HC = [FCX, F.y + 0.48 * F.h], HA = 0.45 * HW, HB = 0.5 * F.h, TURN = 31 * Math.PI / 180, NOD = 27 * Math.PI / 180, DEPTH = 0.73 * HA;
+  // half the width of the head from top to chin, without the ears (written by tools/model_art/head_parts.py)
+  const WIDE = [[-0.938,0.0],[-0.892,0.387],[-0.845,0.536],[-0.798,0.641],[-0.751,0.719],[-0.704,0.783],[-0.657,0.833],[-0.61,0.874],[-0.563,0.906],[-0.516,0.932],[-0.469,0.952],[-0.422,0.967],[-0.375,0.976],[-0.329,0.982],[-0.282,0.987],[-0.235,0.987],[-0.188,0.987],[-0.141,0.982],[-0.094,0.982],[-0.047,0.982],[-0.0,0.979],[0.047,0.976],[0.094,0.97],[0.141,0.961],[0.188,0.947],[0.235,0.929],[0.281,0.909],[0.328,0.885],[0.375,0.859],[0.422,0.833],[0.469,0.801],[0.516,0.781],[0.563,0.763],[0.61,0.74],[0.657,0.714],[0.704,0.673],[0.751,0.615],[0.798,0.542],[0.844,0.463],[0.891,0.384],[0.938,0.303],[0.985,0.213],[1.018,0.0]];
   const tall = (v) => (v < 0 ? 1 - 0.9 * Math.pow(Math.min(1, -v), 2.2) : 1 - 0.25 * Math.min(1, v) ** 2);
-  const depthAt = (u, v) => {    // u, v: -1..1 across the skull; past its sides it runs on behind the middle
-    const side = Math.abs(u) <= 1 ? 1 - u * u : -1.2 * (Math.abs(u) - 1);
-    return DEPTH * side * tall(v);
+  const front = (u, v) => DEPTH * tall(v) * (Math.abs(u) <= 1 ? 1 - u * u : -1.2 * (Math.abs(u) - 1));      // the depth of the face
+  const rear = (v) => HA * (1 - smooth((v - 0.15) / 0.6)) * Math.sqrt(1 - clip(-v, 0, 1) ** 2);      // how far the skull goes back
+  const outAt = (z, v) => {      // how far out its side is at a depth
+    const W = interpLine(WIDE, v), zs = front(W, v), D = DEPTH * tall(v);
+    return HA * (z > zs ? Math.sqrt(Math.max(0, 1 - z / D)) : W * Math.sqrt(Math.max(0, 1 - ((zs - z) / Math.max(1, zs + rear(v))) ** 2)));
   };
-  const turned = (c, x, y, z) => {
-    const a = c.ParamAngleX / 30 * TURN, b = c.ParamAngleY / 30 * NOD, z1 = z * Math.cos(a) - x * Math.sin(a);
-    return [x * Math.cos(a) + z * Math.sin(a), y * Math.cos(b) - z1 * Math.sin(b)];
+  const angles = (c) => [c.ParamAngleX / 30 * TURN, c.ParamAngleY / 30 * NOD];
+  const turned = (c, x, y, z) => { const [a, b] = angles(c), z1 = z * Math.cos(a) - x * Math.sin(a); return [x * Math.cos(a) + z * Math.sin(a), y * Math.cos(b) - z1 * Math.sin(b)]; };
+  const at = (c, x, y, z) => { const t = turned(c, x, y, z); return [HC[0] + t[0], HC[1] + t[1]]; };
+  // the depth where a side (-1 or 1) of the head passes out of sight
+  const edgeAt = (c, side, v) => {
+    const a = angles(c)[0], lo = -rear(v), hi = DEPTH * tall(v); let best = -1e9, z = 0;
+    for (let i = 0; i <= 60; i++) { const zz = lo + (hi - lo) * i / 60, e = outAt(zz, v) * Math.cos(a) + zz * Math.sin(a) * side; if (e > best + 1e-6) { best = e; z = zz; } }
+    return z;
   };
-  const headWarp = (c) => {
-    const n = N_HEAD + 1, P = HEAD_RECT.grid(N_HEAD).map(([x, y]) => { const q = turned(c, x - HC[0], y - HC[1], depthAt((x - HC[0]) / HA, (y - HC[1]) / HB)); return [HC[0] + q[0], HC[1] + q[1]]; });
-    // what turns out of sight is squeezed against the edge instead of folding over
-    const least = 0.36 * (HEAD_RECT.x1 - HEAD_RECT.x0) / N_HEAD, d = c.ParamAngleX < 0 ? -1 : 1;
-    for (let i = 0; i < n; i++) for (let k = 1; k < n; k++) {
-      const j = d > 0 ? k : n - 1 - k, p = P[i * n + j], q = P[i * n + j - d];
-      if ((p[0] - q[0]) * d < least) p[0] = q[0] + least * d;
-    }
-    return P;
-  };
-  // the back of the head goes the other way
-  const SKULLL = ORDER.filter((n) => ATTACH[n] === 'skull'), SKULL_RECT = union(SKULLL.length ? SKULLL : ['face'], 40);
-  const skullWarp = (c) => SKULL_RECT.grid(N_ROT).map(([x, y]) => {
-    const [dx, dy] = turned(c, 0, 0, -0.34 * DEPTH);
-    return [HC[0] + (x - HC[0]) * (1 - 0.03 * Math.abs(c.ParamAngleX) / 30) + dx, y + 0.55 * dy];
+  const headWarp = (c) => HEAD_RECT.grid(N_HEAD).map(([X, Y]) => {
+    let x = X - HC[0], y = Y - HC[1], z = front(x / HA, y / HB); const a = angles(c)[0], v = y / HB;
+    const D = DEPTH * tall(v), peak = a ? HA * HA / (2 * D * Math.tan(Math.abs(a))) : 1e9;       // past this point the far side turns away
+    if (x * Math.sign(a) > peak) { x = peak * Math.sign(a); z = front(x / HA, v); }
+    return at(c, x, y, z);
   });
+  // the edge of the whole head as seen now, as a distance from its middle for every direction
+  const RAYS = 180, edgeCache = new Map();
+  const headEdge = (c) => {
+    const key = c.ParamAngleX + ',' + c.ParamAngleY; if (edgeCache.has(key)) return edgeCache.get(key);
+    const pts = []; for (let i = 0; i <= 60; i++) { const v = WIDE[0][0] + (WIDE[WIDE.length - 1][0] - WIDE[0][0]) * i / 60, lo = -rear(v), hi = front(interpLine(WIDE, v), v); for (let k = 0; k <= 24; k++) for (const d of [-1, 1]) { const z = lo + (hi - lo) * k / 24; pts.push(turned(c, d * outAt(z, v), v * HB, z)); }
+      const W = interpLine(WIDE, v); for (let k = -12; k <= 12; k++) pts.push(turned(c, k / 12 * W * HA, v * HB, front(k / 12 * W, v))); }
+    // the back of the skull: the same outline, smaller the further back
+    for (let i = 0; i <= 40; i++) { const z = -HA * i / 40, k = Math.pow(1 - Math.pow(i / 40, 2.5), 1 / 2.5); for (let j = 0; j <= 40; j++) { const v = WIDE[0][0] + (0.1 - WIDE[0][0]) * j / 40; for (const d of [-1, 1]) pts.push(turned(c, d * k * interpLine(WIDE, v) * HA, (-0.15 + k * (v + 0.15)) * HB, z)); } }
+    pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const cross = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]), chain = (P) => { const h = []; for (const p of P) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+    const H = chain(pts).concat(chain(pts.slice().reverse())), out = [];
+    for (let i = 0; i < RAYS; i++) { const p = i / RAYS * 2 * Math.PI, dx = Math.cos(p), dy = Math.sin(p); let r = 1e9;
+      for (let k = 0; k < H.length; k++) { const A = H[k], B = H[(k + 1) % H.length], ex = B[0] - A[0], ey = B[1] - A[1], den = dx * ey - dy * ex; if (den <= 1e-9) continue; r = Math.min(r, (A[0] * ey - A[1] * ex) / den); }
+      out.push(r); }
+    // rounded off a little, so the crown has no corners
+    const round = out.map((_, i) => { let t = 0, n = 0; for (let k = -8; k <= 8; k++) { const w = Math.exp(-k * k / 18); t += w * out[(i + k + RAYS) % RAYS]; n += w; } return t / n; });
+    edgeCache.set(key, round); return round;
+  };
+  const edgeX = (c, side, y) => {      // where the edge of the head is at a height on the canvas
+    const E = headEdge(c); let x = side * HA; y -= HC[1]; for (let i = 0; i < 12; i++) { const r = reach(E, Math.atan2(y, x)); x = side * Math.sqrt(Math.max(1, r * r - y * y)); } return HC[0] + x;
+  };
+  const NEUTRAL = { ParamAngleX: 0, ParamAngleY: 0 };
+  const reach = (E, p) => { const q = ((p / (2 * Math.PI)) % 1 + 1) % 1 * RAYS, i = Math.floor(q), f = q - i; return E[i % RAYS] * (1 - f) + E[(i + 1) % RAYS] * f; };
+  const wholeHead = (c, P) => { const E = headEdge(c), E0 = headEdge(NEUTRAL); return P.map(([X, Y]) => {      // the part inside the edge stretches, the outline around it keeps its thickness
+    const x = X - HC[0], y = Y - HC[1], r = Math.hypot(x, y); if (r < 1e-6) return [X, Y];
+    const p = Math.atan2(y, x), e0 = reach(E0, p), n = r <= e0 ? r / e0 * reach(E, p) : reach(E, p) + (r - e0); return [HC[0] + x / r * n, HC[1] + y / r * n];
+  }); };
   const faceWarp = (c) => FACE_RECT.grid(N_FACE).map(([x, y]) => [x + c.ParamAngleX / 30 * 0.012 * HW, y - c.ParamAngleY / 30 * 0.01 * HW]);
   const SH = { R: ANC.SHOULDER_R, L: ANC.SHOULDER_L }, EL = { R: ANC.ELBOW_R, L: ANC.ELBOW_L };
   const neckL = ORDER.filter((n) => ATTACH[n] === 'neck');
   const NECK_RECT = union(neckL.length ? neckL : ['neck'], 20);
   const neckWarp = (c) => {
     const P = NECK_RECT.grid(N_NECK);
-    const hw = P.map(([x, y]) => [x + c.ParamAngleX / 30 * 0.09 * HW, y - c.ParamAngleY / 30 * 0.03 * HW]);      // the throat gives a little
+    const hw = P.map(([x, y]) => [x + c.ParamAngleX / 30 * HW * (0.085 - 0.04 * clip((x - FCX) / (0.25 * HW), -1, 1) * Math.sign(c.ParamAngleX)), y - c.ParamAngleY / 30 * 0.03 * HW]);      // the throat gives a little
     const hp = rot(hw, NECK, 0.55 * c.ParamAngleZ);
     const top = CHIN_Y - 10 * S_, bot = CHIN_Y + 330 * S_;
     return P.map(([x, y], i) => {
@@ -200,7 +231,7 @@ export function build(project, opts = {}) {
   };
   // warp deformers only (no rotation deformers): every turn is a warp whose grid is rotated as a whole, which turns its
   // contents exactly; this is the most common Live2D structure and reads the same in every Cubism runtime
-  const HEADL = ORDER.filter((n) => ['head', 'skull', 'turn', 'face'].includes(ATTACH[n]));
+  const HEADL = ORDER.filter((n) => ['head', 'turn', 'face'].includes(ATTACH[n]));
   const ARM_RECT = {}, FARM_RECT = {};
   for (const s of ['R', 'L']) {
     const arm = ORDER.filter((n) => ATTACH[n] === 'arm_' + s || ATTACH[n] === 'forearm_' + s), farm = ORDER.filter((n) => ATTACH[n] === 'forearm_' + s);
@@ -226,7 +257,6 @@ export function build(project, opts = {}) {
     { id: 'Warp_ForearmL', type: 'warp', parent: 'Warp_ArmL', n: N_ROT, rect: FARM_RECT.L, params: ['ParamArmLB'], kf: farmRot('L', -1) },
     { id: 'Warp_Neck', type: 'warp', parent: 'Warp_Body', n: N_NECK, rect: NECK_RECT, params: ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'], kf: neckWarp },
     { id: 'Warp_HeadRot', type: 'warp', parent: 'Warp_BodyRot', n: N_ROT, rect: HROT_RECT, params: ['ParamAngleZ', 'ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBreath'], kf: headRot },
-    { id: 'Warp_Skull', type: 'warp', parent: 'Warp_HeadRot', n: N_ROT, rect: SKULL_RECT, params: ['ParamAngleX', 'ParamAngleY'], kf: skullWarp },
     { id: 'Warp_Head', type: 'warp', parent: 'Warp_HeadRot', n: N_HEAD, rect: HEAD_RECT, params: ['ParamAngleX', 'ParamAngleY'], kf: headWarp },
     { id: 'Warp_Face', type: 'warp', parent: 'Warp_Head', n: N_FACE, rect: FACE_RECT, params: ['ParamAngleX', 'ParamAngleY'], kf: faceWarp },
   ];
@@ -241,11 +271,6 @@ export function build(project, opts = {}) {
   // top-down blink (when the layers carry the eye outlines): the eye white closes onto its lower outline and the
   // upper lash rides the white's top edge
   const TOPDOWN = ANC.EYELINE_R !== undefined && ANC.EYETOPLINE_R !== undefined;
-  const interpLine = (L, x) => {
-    if (x <= L[0][0]) return L[0][1];
-    for (let i = 1; i < L.length; i++) if (x <= L[i][0]) { const t = (x - L[i - 1][0]) / (L[i][0] - L[i - 1][0]); return L[i - 1][1] + t * (L[i][1] - L[i - 1][1]); }
-    return L[L.length - 1][1];
-  };
   const eyeBotY = (s, x) => interpLine(ANC['EYELINE_' + s], x);
   const eyeClosedY = (s, x) => {
     if (TOPDOWN && ANC['EYEMEET_' + s]) { const [[x0, y0], [x1, y1]] = ANC['EYEMEET_' + s]; return y0 + (x - x0) * (y1 - y0) / (x1 - x0); }
@@ -364,44 +389,50 @@ export function build(project, opts = {}) {
     }
     SPECS['brow_' + s] = { params: ['ParamBrow' + s + 'Y'], fn: browFn(s) };
   }
-  // ---- what shows when the head turns: drawn flat, as seen from the side, and wrapped around the head here
-  const YAWP = ['ParamAngleX', 'ParamAngleY'];
-  // half the width of the skull from top to chin, without the ears
-  const WIDE = [[-1, 0.1], [-0.94, 0.26], [-0.84, 0.59], [-0.74, 0.76], [-0.66, 0.87], [-0.56, 0.94], [-0.46, 0.98], [-0.28, 1], [0.1, 0.99], [0.28, 0.93], [0.42, 0.87], [0.56, 0.79], [0.66, 0.74], [0.76, 0.65], [0.84, 0.5], [0.94, 0.34], [1.04, 0.1]];
-  const onSide = (z, v) => {     // how far out the skull is at that depth
-    const W = interpLine(WIDE, v), zs = DEPTH * (1 - W * W) * tall(v), back = zs + HA;
-    return HA * (z > zs ? Math.sqrt(Math.max(0, 1 - z / (DEPTH * tall(v)))) : W * Math.sqrt(Math.max(0, 1 - ((zs - z) / back) ** 2)));
-  };
-  const at = (c, q) => { const t = turned(c, ...q); return [HC[0] + t[0], HC[1] + t[1]]; };
-  for (const [s, d] of [['R', 1], ['L', -1]]) {      // d: which way he looks when you see this side
-    const seen = (c) => clip(c.ParamAngleX * d / 6, 0, 1), open = (c) => clip((c.ParamAngleX * d - 6) / 6, 0, 1), k = HW / 763;
-    SPECS['side_' + s] = { params: YAWP, opf: seen, fn: (c, P) => {
-      const a = Math.max(0, c.ParamAngleX * d) / 30 * TURN;
-      return P.map(([x, y]) => {
-        const px = (x - FCX) * d - 17 * k, v = (y - HC[1]) / HB; let z = px * (px > 0 ? 0.39 : 0.78);
-        // past the edge of the head nothing shows, so it stays at the edge
-        let edge = 0, far = -1e9; for (let i = 0; i <= 40; i++) { const zz = -HA * i / 40, out = onSide(zz, v) * Math.cos(a) - zz * Math.sin(a); if (out > far) { far = out; edge = zz; } }
-        z = Math.max(z, edge);
-        return at(c, [-d * onSide(z, v), y - HC[1], z]);
-      });
-    } };
-    const pod = (out) => (c, P) => P.map(([x, y]) => at(c, [-d * out * HA, 0.95 * (y - HC[1]) - 0.005 * HB, 0.95 * (x - FCX) * d]));
-    SPECS['earbase_' + s] = { params: YAWP, opf: open, fn: pod(0.95) };
-    SPECS['earcap_' + s] = { params: YAWP, opf: open, fn: pod(1.02) };
+  // ---- the parts of the head that wrap around it. Each is drawn flat; here it gets its place in depth
+  const YAWP = ['ParamAngleX', 'ParamAngleY'], K = HW / 763;
+  SPECS.head_line = { params: YAWP, fn: wholeHead };
+  SPECS.head_base = { params: YAWP, fn: wholeHead };
+  for (const [s, side] of [['R', -1], ['L', 1]]) {   // side: where it is on the screen
+    SPECS['temple_' + s] = { params: YAWP, fn: (c, P) => P.map(([X, Y]) => {
+      const y = Y - HC[1], v = y / HB;
+      let z = -(X - FCX) * side - 58 * K; const e = edgeAt(c, side, v);
+      const q = at(c, side * outAt(Math.max(z, e), v), y, Math.max(z, e)), last = at(c, side * outAt(e, v), y, e), room = edgeX(c, side, last[1]) + side * 5 * K - last[0];
+      return [q[0] + room * smooth(1 - Math.abs(q[0] - last[0]) / (90 * K)), q[1]];     // it reaches the edge of the head exactly
+    }) };
+    const EY = LAYERS['ear_' + s] && LAYERS['ear_' + s].y + LAYERS['ear_' + s].h / 2, ER = LAYERS['ear_' + s] && LAYERS['ear_' + s].h / 2;
+    const CAP = 0.88;            // the size of the cap. The housing runs from the head to under the cap
+    const hide = (c, q, v) => {  // the far ear goes behind the head: what's behind it lies flat at the edge
+      q = [q[0] - side * 0.16 * HA * Math.abs(Math.sin(angles(c)[0])), q[1]]; const e = edgeAt(c, side, v), lim = at(c, side * outAt(e, v), v * HB, e)[0] - side * 4 * K; return [side > 0 ? Math.max(q[0], lim) : Math.min(q[0], lim), q[1]];
+    };
+    SPECS['ear_' + s] = { params: YAWP, fn: (c, P) => P.map(([X, Y]) => {
+      const x = X - HC[0], y = Y - HC[1], near = angles(c)[0] * side < 0;
+      const q = at(c, x, y, near ? Math.sqrt(Math.max(0, (165 * K) ** 2 - (Y - EY) ** 2)) * (1 - clip((Math.abs(x) / HA - 0.93) / 0.17, 0, 1)) : 0);
+      return near ? q : angles(c)[0] ? hide(c, q, y / HB) : q;
+    }) };
+    SPECS['earcap_' + s] = { params: YAWP, fn: (c, P) => P.map(([X, Y]) => {
+      const near = angles(c)[0] * side < 0, y = EY - HC[1] + (Y - EY) * CAP, q = at(c, side * 1.09 * HA, y, near ? -(X - FCX) * side * CAP + 100 * K : 0);
+      return near ? q : hide(c, [q[0] - side * 12 * K, q[1]], y / HB);
+    }) };
   }
-  SPECS.chin_under = { params: YAWP, opf: (c) => clip(c.ParamAngleY / 6, 0, 1), fn: (c, P) => P.map(([x, y]) => {
-    const t = (y - LAYERS.chin_under.y) / LAYERS.chin_under.h; return at(c, [(x - FCX) * 0.95, HB * (0.96 + 0.03 * t), DEPTH * (0.6 - 0.8 * t)]);
+  // the underside of the jaw, from its edge to the throat: only seen from below
+  SPECS.chin_under = { params: YAWP, fn: (c, P) => P.map(([X, Y]) => {
+    const L = LAYERS.chin_under, q = (X - L.x) / L.w * 2 - 1, t = (Y - L.y) / L.h, xj = q * 0.68, low = WIDE.filter((w) => w[0] > 0.2).map(([v, w]) => [w, v]).reverse(), v = interpLine(low, Math.abs(xj)) - 0.02;
+    return at(c, (xj * (1 - t) + q * 0.38 * t) * HA, (v * (1 - t) + 0.8 * t) * HB, front(xj, v) * (1 - t) - 0.15 * DEPTH * t);
   }) };
-  // the nose stands out from the face, its tip the most. From the side and from below it's another picture
-  const noseOut = (c, P) => P.map(([x, y]) => {
-    const t = clip((y - LAYERS.nose.y) / LAYERS.nose.h, 0, 1); return [x + c.ParamAngleX / 30 * 0.05 * HW * t, y - c.ParamAngleY / 30 * 0.03 * HW * t];
-  });
-  const aside = (c, d) => (LAYERS.nose_side_L && LAYERS.nose_side_R ? clip((c.ParamAngleX * d - 6) / 6, 0, 1) : 0), below = (c) => (LAYERS.nose_low ? clip((c.ParamAngleY - 6) / 6, 0, 1) : 0);
+  // the nose stands out from the face, its tip the most; its underside and the line along its bridge lie flat until he turns or looks up
   if (LAYERS.nose) {
-    SPECS.nose = { params: YAWP, fn: noseOut, opf: (c) => (1 - aside(c, 1) - aside(c, -1)) * (1 - below(c)) };
-    SPECS.nose_side_R = { params: YAWP, fn: noseOut, opf: (c) => aside(c, 1) };
-    SPECS.nose_side_L = { params: YAWP, fn: noseOut, opf: (c) => aside(c, -1) };
-    SPECS.nose_low = { params: YAWP, fn: noseOut, opf: (c) => below(c) * (1 - aside(c, 1) - aside(c, -1)) };
+    const N = LAYERS.nose, nx = N.x + N.w / 2, jut = (x, y) => { const t = clip((y - N.y) / N.h, 0, 1), u = clip((x - nx) / (N.w / 2), -1, 1); return [58 * K * Math.pow(t, 1.4) * (1 - 0.55 * u * u), 78 * K * Math.pow(t, 1.6) * (1 - 0.35 * u * u)]; };
+    const moved = (c, x, y) => { const [a, b] = angles(c), j = jut(x, y); return [x + j[0] * Math.sin(a), y - j[1] * Math.sin(b)]; };
+    SPECS.nose = { params: YAWP, fn: (c, P) => P.map(([x, y]) => moved(c, x, y)) };
+    SPECS.nose_low = { params: YAWP, fn: (c, P) => P.map(([x, y]) => {
+      const L = LAYERS.nose_low, t = (y - L.y) / L.h, b = Math.max(0, Math.sin(angles(c)[1])), foot = N.y + N.h * 0.93, q = moved(c, x, foot);
+      return [nx + (q[0] - nx) * (1 - 0.1 * t), foot - 78 * K * b * (1 - t) * (1 - 0.35 * clip((x - nx) / (N.w / 2), -1, 1) ** 2) + 6 * K * b * t];
+    }) };
+    for (const [s, side] of [['R', -1], ['L', 1]]) SPECS['nose_line_' + s] = { params: YAWP, fn: (c, P) => P.map(([x, y]) => {
+      const L = LAYERS['nose_line_' + s], t = (y - L.y) / L.h, k = clip(Math.sin(angles(c)[0]) * side / Math.sin(TURN), 0, 1), yy = L.y + t * (N.y + N.h * 0.8 - L.y);
+      const q = moved(c, nx + side * (12 + 26 * t ** 3) * K, yy); return [q[0] + (x - L.x - L.w / 2) * 0.34 * k, q[1]];
+    }) };
   }
   for (const n of Object.keys(SPECS)) if (!LAYERS[n]) delete SPECS[n];
   for (const n in SPECS) if (SPECS[n].masks) SPECS[n].masks = SPECS[n].masks.filter((m) => LAYERS[m]);
@@ -410,13 +441,13 @@ export function build(project, opts = {}) {
   const partOf = (n) => {
     const p = parentOf(n);
     if (p === null || ['Warp_BodyRot', 'Warp_Body', 'Warp_Neck', 'Warp_Hips'].includes(p) || /^Warp_(Arm|Forearm)/.test(p)) return 'PartBody';
-    if (['Warp_Head', 'Warp_Skull', 'Warp_HeadRot'].includes(p)) return 'PartHead';
+    if (p === 'Warp_Head' || p === 'Warp_HeadRot') return 'PartHead';
     return 'PartFace';
   };
   const gridN = (n) => {
     const l = BY[n], big = Math.max(l.w0 * Math.abs(l.sx), l.h0 * Math.abs(l.sy));
     if (n === 'face' || n === 'neck') return 10;
-    if (/^side_/.test(n)) return 16;
+    if (TURNS.test(n) || /^nose_l/.test(n)) return /^(head|temple)/.test(n) ? 20 : 12;
     if (TOPDOWN && /^(eyewhite|iris|lash|lidskin|lidlow)/.test(n)) return 10;
     if (ANC.MOUTH_BACK_TOP !== undefined && n === 'mouth_back') return 10;
     if (/^(mouth|lip|eye|iris|brow|lash|grin|teeth|tongue)/.test(n)) return clip(Math.round(big / 60), 3, 7);
@@ -458,7 +489,7 @@ export function build(project, opts = {}) {
   for (const d of DEFORMERS) {
     const k = kb(d.params);
     D.ids.push(d.id); D.kb.push(k);
-    D.pp.push(pidx[d.id === 'Warp_Face' ? 'PartFace' : /Head|Skull/.test(d.id) ? 'PartHead' : 'PartBody']);
+    D.pp.push(pidx[d.id === 'Warp_Face' ? 'PartFace' : d.id.includes('Head') ? 'PartHead' : 'PartBody']);
     D.pd.push(d.parent ? didx[d.parent] : -1);
     const cs = combos(d.params);
     if (d.type === 'warp') {
