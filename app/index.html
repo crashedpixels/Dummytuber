@@ -1602,10 +1602,10 @@ const heldPad = (() => {
   // Arms that hold something are tense, so they hardly sway. CrashDummyVillain's also swing out at the shoulder, which leaves room for the
   // whole length of his forearms
   const OUT = 7; let held = 0;
-  function pose(dt) {
+  function pose(dt, tracked) {   // tracked: a camera or suit moves the arms. Yours aren't where his are, so they don't count while he holds something
     const own = ownArms(); held = ease(held, on && own ? 1 : 0, dt, 8); if (!own || held < 0.001) return;
     const out = own.upper.every(hasJoint) ? OUT : 0;
-    for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in model.index) model.set(id, model.get(id) * (1 - 0.8 * held) + (id.endsWith('A') ? out * held : 0));
+    for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in model.index) model.set(id, model.get(id) * (1 - (tracked ? 1 : 0.8) * held) + (id.endsWith('A') ? out * held : 0));
   }
   const SEAT = [0.06, 0.03];     // how far the bent forearm moves in and up, so its elbow sits under the upper arm
   function bend(mesh) {          // the forearm's points, turned at the elbow so that it ends at the controller
@@ -2265,7 +2265,7 @@ function update(dt, nowMs) {
   if (physics && $('#physics').checked) physics.update(dt);
   if (body && !demo.name) for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in vals && !pinned.has(id)) model.set(id, vals[id]);  // tracked arms win over sway
   for (const id of ['ParamArmLA', 'ParamArmRA', 'ParamArmLB', 'ParamArmRB']) if (id in rx && !pinned.has(id)) { if (!body || demo.name) model.set(id, model.get(id) + rx[id]); }   // reactions move arms on top of the sway too
-  heldPad.pose(dt);
+  heldPad.pose(dt, !!body && !demo.name);
   model.evaluate();
 }
 // ------------------------------------------------------------------ OBS browser source (see obs_output.js): the window
