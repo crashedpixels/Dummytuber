@@ -4,7 +4,7 @@
 //  - Twitch: Device Code sign-in, then EventSub over WebSocket for channel point redemptions, chat commands,
 //    follows, subs, gift subs, bits and raids.
 //  - Streamlabs and StreamElements: tips, and YouTube events through Streamlabs (streamlabs_main.js, streamelements_main.js).
-//  - DummyPSC: the controller in the avatar's hands, rumble and lightbar flashes (psc_main.js).
+//  - DummyController: the controller in the avatar's hands, rumble and lightbar flashes (psc_main.js).
 //  - Counter-Strike 2 and Dota 2 events (games_main.js).
 //  - Philips Hue: lights that rules can change (hue_main.js).
 //  - Discord: a bot (Gateway WebSocket) that reads "!commands" in your server, and webhooks to post messages / snapshots.
@@ -58,6 +58,30 @@ const setSecret = (k, v) => { store[k] = enc(v); saveStore(); };
 
 // ------------------------------------------------------------ Control API
 let controlServer = null;
+// GET /api/events: the state now and after every change, so other apps (DummyDeck) don't have to keep asking
+const CHECK_MS = 250, KEEPALIVE_MS = 5000;
+const listeners = new Set();
+let checkTimer = null, checking = false, lastSaid = 0;
+async function tellListeners() {
+  if (checking || !listeners.size) return;
+  checking = true;
+  try {
+    const state = JSON.stringify(await runInPage({ type: '_state' })), now = Date.now();
+    const alive = now - lastSaid >= KEEPALIVE_MS;
+    for (const l of listeners) {
+      if (l.said !== state) { l.said = state; l.res.write(`data: ${state}\n\n`); } else if (alive) l.res.write(': \n\n');
+    }
+    if (alive) lastSaid = now;
+  } finally { checking = false; }
+}
+function listen(res, headers) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', ...headers });
+  const me = { res, said: '' };
+  listeners.add(me);
+  res.on('close', () => { listeners.delete(me); if (!listeners.size) { clearInterval(checkTimer); checkTimer = null; } });
+  if (!checkTimer) checkTimer = setInterval(tellListeners, CHECK_MS);
+  tellListeners();
+}
 // Without a token, any web page open in a browser on this PC could poke the port, so browser requests are refused.
 // Tools (DummyDeck, curl) send neither header. The Stream Deck plugin is a local file, so its origin is "null" or file:.
 // Plain GETs (an <img> link) carry no Origin but do carry Sec-Fetch-Site. "same-origin" is refused too: this API serves
@@ -82,15 +106,17 @@ function startControl(port, token, allowLan) {
       if (tok && given !== tok) return reply(401, { ok: false, error: 'Token required (X-DummyTuber-Token header or ?token=)' });
       try {
         if (url.pathname === '/api/state' && req.method === 'GET') return reply(200, await runInPage({ type: '_state' }));
+        if (url.pathname === '/api/events' && req.method === 'GET') return listen(res, cors);
         if (url.pathname === '/api/action') {
           let action;
           if (req.method === 'GET') action = Object.fromEntries(url.searchParams.entries());
           else { const body = await new Promise((r) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 1e6) req.destroy(); }); req.on('end', () => r(b)); }); action = body ? JSON.parse(body) : {}; }
           delete action.token;
           event({ src: 'control', kind: 'action', detail: action.type || '' });
-          return reply(200, await runInPage(action));
+          const done = await runInPage(action); tellListeners();
+          return reply(200, done);
         }
-        if (url.pathname === '/' || url.pathname === '/api') return reply(200, { ok: true, app: 'DummyTuber', endpoints: ['GET /api/state', 'POST /api/action {type, ...}', 'GET /api/action?type=...'] });
+        if (url.pathname === '/' || url.pathname === '/api') return reply(200, { ok: true, app: 'DummyTuber', endpoints: ['GET /api/state', 'GET /api/events', 'POST /api/action {type, ...}', 'GET /api/action?type=...'] });
         reply(404, { ok: false, error: 'Unknown endpoint' });
       } catch (e) { reply(400, { ok: false, error: e.message }); }
     });
@@ -98,7 +124,7 @@ function startControl(port, token, allowLan) {
     srv.listen(port, allowLan ? '0.0.0.0' : '127.0.0.1', () => { controlServer = srv; setStatus('control', `on http://${allowLan ? '<this PC>' : '127.0.0.1'}:${port}`); ok({ ok: true, port }); });
   });
 }
-function stopControl() { if (controlServer) { controlServer.close(); controlServer = null; } setStatus('control', 'off'); }
+function stopControl() { for (const l of listeners) l.res.end(); if (controlServer) { controlServer.close(); controlServer = null; } setStatus('control', 'off'); }
 
 // ------------------------------------------------------------ Twitch
 const tw = { ws: null, user: null, stop: false, keepTimer: null, refreshing: null };
@@ -265,7 +291,7 @@ function twitchStop(signOut) { tw.stop = true; clearTimeout(tw.adTimer); emotes.
 // ------------------------------------------------------------ Streamlabs
 const streamlabs = createStreamlabs({ url: URLS.streamlabs, token: () => secret('streamlabsToken'), setStatus: (v) => setStatus('streamlabs', v), event });
 
-// ------------------------------------------------------------ StreamElements, DummyPSC, games
+// ------------------------------------------------------------ StreamElements, DummyController, games
 const streamelements = createStreamElements({ url: URLS.streamelements, token: () => secret('streamelementsToken'), setStatus: (v) => setStatus('streamelements', v), event });
 const psc = createPsc({ input: (s) => send('integ:pad', s), setStatus: (v) => setStatus('psc', v) });
 const games = createGames({ event, setStatus: (v) => setStatus('games', v), store: { get: () => ({ token: secret('gamesToken') }), set: (o) => setSecret('gamesToken', o.token) } });

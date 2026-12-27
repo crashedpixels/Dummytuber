@@ -10,7 +10,7 @@ The two talk in both directions on the same PC.
   1. `GET /api/profiles`
   2. `PUT /api/integrations/dummytuber` with `{enabled: true, settings: {host: "127.0.0.1", port: <Control API port>, token?}}`. This turns on DummyDeck's built-in DummyTuber integration and points it at this Control API.
   3. `PUT /api/profiles` with the full list, replacing any earlier page whose `id` is `dummytuber`.
-- **Buttons are native DummyDeck actions,** e.g. `{"type":"dummytuber","op":"expression","name":"happy","mode":"toggle"}`. DummyDeck polls `/api/state` and lights up the button of the expression that is on.
+- **Buttons are native DummyDeck actions,** e.g. `{"type":"dummytuber","op":"expression","name":"happy","mode":"toggle"}`. DummyDeck listens to `/api/events` and lights up the button of the expression that is on.
 - **Older DummyDeck versions** without integrations aren't supported: DummyTuber asks for an update.
 - **Errors:** HTTP 401 means a wrong or missing PIN; 429 means too many wrong PINs, so wait and retry.
 - **Control API must be running:** the button refuses to add a page while it is off, because the buttons would do nothing.
@@ -20,20 +20,21 @@ The two talk in both directions on the same PC.
 DummyDeck's DummyTuber integration (Config Studio > Integrations > DummyTuber) calls the Control API below. It has the same host, port and token settings as the Add page step fills in.
 
 ## Rules press DummyDeck pads (DummyTuber → DummyDeck)
-- A rule's **Press DummyDeck pad** action calls `POST /api/press` with `{profile_id, button_id}`. Through DummyDeck, a Twitch or Discord event can then reach OBS, GoXLR, DummyPSC, DummyLauncher and anything else a pad controls.
+- A rule's **Press DummyDeck pad** action calls `POST /api/press` with `{profile_id, button_id}`. Through DummyDeck, a Twitch or Discord event can then reach OBS, GoXLR, DummyController, DummyLauncher and anything else a pad controls.
 - **Connect to DummyDeck** saves the PIN and fills the pad list.
 - Only rules can do this. The Control API refuses `deck_press`, since it may have no token and would otherwise be a way around DummyDeck's PIN.
 - DummyDeck refuses to press pads that run a DummyTuber rule, because the two could trigger each other without end.
 
 ## DummyTuber control API (what DummyDeck calls)
 - `GET  /api/state` → `{ok, expressions[], active[], reactions[], motions[], params[], backgrounds[], rules[], lighting[]}` (`lighting` is empty unless a 3D model is open)
+- `GET  /api/events` → the same as server-sent events: once at the start, then after every change
 - `POST /api/action` with a body of one of:
   - `{type:"expression", name, mode?: toggle|on|off, seconds?}`
   - `{type:"clear_expressions"}`
   - `{type:"reaction", name}`, where name is bonk, nod, shake, wave, laugh or spin_eyes
   - `{type:"throw", item?, count?, how?}`, which throws things at the avatar, or drops them on it with `how:"drop"`: one or more emoji or chat emote names to choose from (anything else, such as `random`, picks from a list), up to 30 at once
   - `{type:"frame", name}`, where name is face, upper or full
-  - `{type:"controller", mode?}`, which shows or hides the controller in the avatar's hands (`_state` and `/api/state` tell which, as `controller`), `{type:"controller_rumble", strength?, seconds?}` and `{type:"controller_flash", color, seconds?}`. All three need DummyPSC
+  - `{type:"controller", mode?}`, which shows or hides the controller in the avatar's hands (`_state` and `/api/state` tell which, as `controller`), `{type:"controller_rumble", strength?, seconds?}` and `{type:"controller_flash", color, seconds?}`. All three need DummyController
   - `{type:"hue_flash", light?, color?, seconds?}`, `{type:"hue_set", light?, color?, brightness?, seconds?}` and `{type:"hue_scene", scene, seconds?}`, once a Hue Bridge is paired. DummyDeck has its own Philips Hue integration, so its pads don't use these
   - `{type:"motion", name}`, where name is tour, sway, look, talk or stop
   - `{type:"param", id, value, seconds?}` and `{type:"unpin"}`

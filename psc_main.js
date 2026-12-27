@@ -1,4 +1,4 @@
-// DummyPSC (crashedpixels/DummyPSC) on this PC: the controller's live sticks and buttons for the one the avatar holds, and
+// DummyController (crashedpixels/DummyPSC) on this PC: the controller's live sticks and buttons for the one the avatar holds, and
 // rumble or a lightbar flash for rules.
 const http = require('http');
 const URL_BASE = process.env.DT_PSC_URL || 'http://127.0.0.1:8741';
