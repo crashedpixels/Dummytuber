@@ -7,14 +7,11 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist:linux": "electron-builder --linux AppImage --x64",
-    "dist:win": "electron-builder --win portable --x64",
-    "dist:mac": "electron-builder --mac zip"
+    "dist:linux": "electron-builder --linux AppImage --x64"
   },
   "devDependencies": {
     "electron": "45.8.0",
-    "electron-builder": "26.0.12",
-    "resedit": "^2.0.3"
+    "electron-builder": "26.0.12"
   },
   "build": {
     "appId": "app.dummytuber",
@@ -54,28 +51,7 @@
       "icon": "build/icon.png",
       "artifactName": "DummyTuber-${version}-x86_64.AppImage"
     },
-    "win": {
-      "target": [
-        "portable"
-      ],
-      "icon": "build/icon.ico",
-      "artifactName": "DummyTuber-${version}-Windows-Portable.exe",
-      "signAndEditExecutable": false
-    },
-    "mac": {
-      "target": [
-        "zip"
-      ],
-      "icon": "build/icon.png",
-      "category": "public.app-category.video",
-      "identity": null,
-      "extendInfo": {
-        "NSCameraUsageDescription": "DummyTuber uses the camera for face tracking.",
-        "NSMicrophoneUsageDescription": "DummyTuber uses the microphone for lip sync."
-      }
-    },
-    "publish": null,
-    "afterPack": "./afterPack.js"
+    "publish": null
   },
   "dependencies": {
     "ws": "^8.23.3"

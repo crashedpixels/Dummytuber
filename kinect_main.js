@@ -52,13 +52,12 @@ class KinectManager {
   getStatus() { const s = this.st; return Object.assign({}, s, { lastMs: s.last ? Date.now() - s.last : null }); }
   _status(patch) { Object.assign(this.st, patch); this.onStatus(this.getStatus()); }
 
-  // opts: { backend: 'auto'|'k1'|'k2'|'nite'|'demo', seated, swap, python, openniPath, nitePath }
+  // opts: { backend: 'auto'|'nite'|'demo', swap, python, openniPath, nitePath }
   start(opts = {}) {
     this.stop();
     this.reset();
     this.opts = opts;
     const args = ['--backend', opts.backend || 'auto'];
-    if (opts.seated) args.push('--seated');
     if (opts.openniPath) args.push('--openni-path', opts.openniPath);
     if (opts.nitePath) args.push('--nite-path', opts.nitePath);
     this._status({ running: true, message: 'Starting the Kinect helper...' });
@@ -91,13 +90,13 @@ class KinectManager {
     const flip = this.flipAvg < 0 ? -1 : 1;
     const body = toBody(J, flip, !!(this.opts && this.opts.swap));
     if (!body) return;
-    // Kinect v2 reports each hand as open, closed (fist) or lasso (two fingers out)
+    // the demo skeleton opens and closes its hands
     if (m.hands) {
       const swap = !!(this.opts && this.opts.swap), fingers = {};
       for (const [side, st] of Object.entries(m.hands)) {
-        const c = st === 'closed' ? 1 : st === 'open' ? 0 : st === 'lasso' ? null : undefined;
+        const c = st === 'closed' ? 1 : st === 'open' ? 0 : undefined;
         if (c === undefined) continue;
-        fingers[swap ? (side === 'L' ? 'R' : 'L') : side] = c === null ? { Thumb: 0.8, Index: 0, Middle: 0, Ring: 1, Little: 1 } : { Thumb: c * 0.8, Index: c, Middle: c, Ring: c, Little: c };
+        fingers[swap ? (side === 'L' ? 'R' : 'L') : side] = { Thumb: c * 0.8, Index: c, Middle: c, Ring: c, Little: c };
       }
       if (Object.keys(fingers).length) body.fingers = fingers;
     }

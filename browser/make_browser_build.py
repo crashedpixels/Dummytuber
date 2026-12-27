@@ -14,7 +14,7 @@ if os.path.exists(OUT):
 shutil.copytree(os.path.join(SRC, 'app'), OUT, ignore=shutil.ignore_patterns('defaults'))
 for d in ('models', 'rig_project'):
     shutil.copytree(os.path.join(SRC, 'app', 'defaults', d), os.path.join(OUT, d))
-for f in ('editor_server.py', 'start-mac-linux.sh', 'start-windows.bat'):
+for f in ('editor_server.py', 'start.sh'):
     shutil.copy2(os.path.join(HERE, f), OUT)
 shutil.copy2(os.path.join(HERE, 'README_browser_version.md'), os.path.join(OUT, 'README.md'))
 print('Browser version ready in', OUT)

@@ -1,7 +1,7 @@
 # Builds DummyTuber and publishes a GitHub Release.
 #   Release, either way:
 #     - on GitHub: Releases > Draft a new release > new tag "v1.0.14" (matching package.json) > Publish release;
-#       the AppImage and exe are attached a few minutes later
+#       the AppImage is attached a few minutes later
 #     - or from a terminal: git tag v1.0.14 && git push origin v1.0.14
 #   Test build without releasing: Actions > Build and release > Run workflow (the files land under the run's Artifacts).
 name: Build and release
@@ -73,16 +73,11 @@ jobs:
       - name: Build the Linux AppImage
         run: npx electron-builder --linux AppImage --x64 --publish never
 
-      - name: Build the Windows portable exe
-        run: npx electron-builder --win portable --x64 --publish never
-
       - name: Keep the builds with this run
         uses: actions/upload-artifact@v4
         with:
           name: DummyTuber-builds
-          path: |
-            dist/*.AppImage
-            dist/*.exe
+          path: dist/*.AppImage
           if-no-files-found: error
 
       - name: Publish the release
@@ -90,13 +85,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          notes="Download **DummyTuber-${GITHUB_REF_NAME#v}-x86_64.AppImage** for Linux (make it executable, then run it) or **DummyTuber-${GITHUB_REF_NAME#v}-Windows-Portable.exe** for Windows. Kinect setup: see KINECT.md."
+          notes="Download **DummyTuber-${GITHUB_REF_NAME#v}-x86_64.AppImage**. Make it executable, then run it. Kinect setup: see KINECT.md."
           file="release-notes/$GITHUB_REF_NAME.md"
           [ -f "$file" ] || { file="$RUNNER_TEMP/notes.md"; echo "$notes" > "$file"; }
           if body=$(gh release view "$GITHUB_REF_NAME" --json body --jq .body 2>/dev/null); then
-            gh release upload "$GITHUB_REF_NAME" dist/*.AppImage dist/*.exe --clobber
+            gh release upload "$GITHUB_REF_NAME" dist/*.AppImage --clobber
             # Published from GitHub's page: fill in the description only if it was left empty
             [ -n "$body" ] || gh release edit "$GITHUB_REF_NAME" --notes-file "$file"
           else
-            gh release create "$GITHUB_REF_NAME" dist/*.AppImage dist/*.exe --title "DummyTuber ${GITHUB_REF_NAME#v}" --notes-file "$file"
+            gh release create "$GITHUB_REF_NAME" dist/*.AppImage --title "DummyTuber ${GITHUB_REF_NAME#v}" --notes-file "$file"
           fi

@@ -16,7 +16,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `main.js` | Electron main process: window, local server, menus, data folder, IPC |
 | `preload.js` | The only bridge from the page to Node (`trackerBridge`, `integBridge`) |
 | `trackers_main.js` | Network trackers: VTube Studio phone app, iFacialMocap, VMC (OSC), OpenSeeFace, plus the Kinect |
-| `kinect_main.js`, `tools/kinect_tracker.py` | Xbox Kinect v1 / v2 body tracking: the Python helper reads the skeleton (Windows SDKs, OpenNI2 + NiTE2, or a demo) and the manager turns it into body data. Setup: `KINECT.md` |
+| `kinect_main.js`, `tools/kinect_tracker.py` | Xbox Kinect v1 / v2 body tracking: the Python helper reads the skeleton (OpenNI2 + NiTE2, or a demo) and the manager turns it into body data. Setup: `KINECT.md` |
 | `sidecar.js` | Starts DummyTuber's Python helpers and reads their JSON-line output |
 | `obs_output.js` | The OBS browser source: passes each finished pose from the window to the page OBS opens (`?obs=1`) |
 | `obs_plugin/` | The OBS plugin (C++): the avatar as a source, and the Dummy panel. `build.sh` builds it, `check.sh` tries it in a real OBS |
@@ -31,7 +31,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `games_main.js` | Counter-Strike 2 and Dota 2 events, through Valve's Game State Integration |
 | `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
 | `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
-| `build/`, `afterPack.js` | App icons; sets the Windows exe icon and version without Wine |
+| `build/` | The app icon |
 | `browser/` | Python server and start scripts for the no-install browser version |
 | `tools/model_pipeline/` | Python reference versions of the moc3 writer (`moc3lib.py`) and the rig builder (`build13.py`). `rig_builder.js` started as a port of them. Its head has since become a rounded solid that turns, so the head differs |
 | `tools/model_art/head_parts.py` | Cuts his face art into the parts his head is made of, and draws the ones that show when he turns or nods: crown light, temple plates, ears, jaw underside, nose. Nothing fades: `rig_builder.js` wraps and folds every part |
@@ -132,7 +132,7 @@ Use this if you can't use the plugin.
 The app always uses port 18766 for its own page, because saved settings and rules belong to that address. If another program has the port, DummyTuber uses a random one for that run, and your saved settings are missing until the port is free again. `DT_APP_PORT` picks another port.
 
 ## Releases
-GitHub builds the Linux AppImage and the Windows exe and attaches them to a release (`.github/workflows/release.yml`):
+GitHub builds the AppImage and attaches it to a release (`.github/workflows/release.yml`):
 1. Set `"version"` in `package.json` (for example `1.0.14`) and commit.
 2. On GitHub, open **Releases**, **Draft a new release**, create the tag `v1.0.14` and press **Publish release**. Or tag and push from a terminal:
 ```bash
@@ -143,21 +143,13 @@ git push origin main v1.0.14
 ```
 Release notes come from `release-notes/<tag>.md`, such as `release-notes/v1.1.0.md`. Commit the file before publishing and leave the release's description empty; the build fills it in. A description you write yourself is kept.
 
-The release appears under **Releases** a few minutes later. To test a build without releasing, run the workflow from the **Actions** tab; the files are attached to the run.
+The release appears under **Releases** a few minutes later. To test a build without releasing, run the workflow from the **Actions** tab; the file is attached to the run.
 
-## Build the desktop apps
+## Build the desktop app
 ```bash
 npm run dist:linux
 ```
-```bash
-npm run dist:win
-```
-```bash
-npm run dist:mac
-```
-- **Output:** the builds land in `dist/`.
-- **Windows:** builds fine on Linux or Mac; no Wine is needed.
-- **Mac:** the zips are unsigned. Without a paid Apple certificate, users see the "unidentified developer" warning, which the main README explains how to get past. To build on Linux, sign with `rcodesign sign dist/mac/DummyTuber.app` (ad-hoc), then zip the `.app`.
+The AppImage lands in `dist/`.
 
 ## Browser version
 ```bash

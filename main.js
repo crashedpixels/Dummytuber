@@ -222,13 +222,11 @@ function installObsPlugin() {
   return r;
 }
 function menu() {
-  const isMac = process.platform === 'darwin';
   const tpl = [
-    ...(isMac ? [{ role: 'appMenu' }] : []),
     { label: 'File', submenu: [
       { label: 'Open exports folder (VTube Studio zip)', click: () => shell.openPath(path.join(DATA, 'exports')) },
       { label: 'Open data folder', click: () => shell.openPath(DATA) },
-      ...(process.platform === 'linux' ? [{ label: 'Install OBS plugin…', click: () => { const r = installObsPlugin(); dialog.showMessageBox(win, { type: r.ok ? 'info' : 'error', message: r.ok ? 'OBS plugin installed' : 'Could not install the OBS plugin', detail: r.message || r.error }); } }] : []),
+      { label: 'Install OBS plugin…', click: () => { const r = installObsPlugin(); dialog.showMessageBox(win, { type: r.ok ? 'info' : 'error', message: r.ok ? 'OBS plugin installed' : 'Could not install the OBS plugin', detail: r.message || r.error }); } },
       { label: 'Install Elgato Stream Deck plugin…', click: () => installStreamDeck().then((r) => { if (!r.ok) dialog.showMessageBox(win, { type: 'error', message: 'Could not open the Stream Deck plugin', detail: r.error }); }) },
       { type: 'separator' },
       { label: 'Reset model and rig project to the original…', click: async () => {
@@ -237,7 +235,7 @@ function menu() {
         if (r.response !== 1) return;
         resetModel();
       } },
-      { type: 'separator' }, isMac ? { role: 'close' } : { role: 'quit' } ] },
+      { type: 'separator' }, { role: 'quit' } ] },
     { label: 'View', submenu: [
       { label: 'Rig editor', accelerator: 'CmdOrCtrl+E', click: () => win.loadURL(`http://127.0.0.1:${PORT}/?edit=1`) },
       { label: 'VTuber view', accelerator: 'CmdOrCtrl+Shift+E', click: () => win.loadURL(`http://127.0.0.1:${PORT}/`) },
@@ -300,7 +298,6 @@ app.whenReady().then(async () => {
   if (process.env.DT_SCREENSHOT) {         // self-test: grab the window after it settles, then quit
     setTimeout(async () => { const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.DT_SCREENSHOT, img.toPNG()); app.quit(); }, +(process.env.DT_WAIT || 12000));
   }
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { try { trackers.stopAll(); } catch (e) { /* ignore */ } });

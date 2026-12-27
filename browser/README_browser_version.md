@@ -4,8 +4,7 @@ A small, self-contained VTuber app made for the CrashDummyVillain model. It runs
 
 ## Start it
 
-- **Windows:** double-click `start-windows.bat`
-- **Mac / Linux:** run `start-mac-linux.sh`
+Run `start.sh`.
 
 Your browser opens http://localhost:8765 with the model loaded. Keep the terminal window open while you use it.
 
@@ -79,8 +78,7 @@ your arms hanging down: it zeroes every running tracker.
 - The phone and PC trackers need the desktop app (a browser can't open network ports); the browser version has the webcam.
 - Arm range: arms now swing up to 30 degrees at the shoulder and 40 at the elbow. "Arm range" scales tracked arms.
   While a body tracker drives the arms, physics sway on the arms steps aside.
-- If a tracker turns the head the wrong way, use Flip turn / nod / tilt. Windows may ask to allow DummyTuber through
-  the firewall the first time a phone or PC tracker starts: allow it on private networks.
+- If a tracker turns the head the wrong way, use Flip turn / nod / tilt. If a phone or PC tracker can't connect, allow DummyTuber's port in your firewall.
 
 ### Tracking accuracy (1.0.9)
 Built from techniques in open-source trackers:

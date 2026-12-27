@@ -3,14 +3,12 @@
 DummyTuber Kinect body tracker (helper program started by the DummyTuber app).
 
 Reads the body skeleton from an Xbox Kinect and prints one JSON line per frame on stdout:
-    {"joints": {"head": [x, y, z, conf], "shoulderL": [...], ...}, "backend": "k1"}
+    {"joints": {"head": [x, y, z, conf], "shoulderL": [...], ...}, "backend": "nite"}
 Coordinates are the sensor's own, in metres, y up. conf is 1 (tracked), 0.5 (inferred) or 0.
 Status and errors are JSON lines too: {"status": "..."} / {"error": "...", "hint": "..."}.
 
-Backends (--backend auto tries them in this order):
-    k2    Kinect v2 (Xbox One) on Windows: Kinect for Windows SDK 2.0 + the PyKinect2 module
-    k1    Kinect v1 (Xbox 360) on Windows: Kinect for Windows SDK 1.8 (Kinect10.dll), no Python modules needed
-    nite  Kinect v1 or v2 through OpenNI2 + NiTE2 (Linux, Windows, macOS): the `primesense` module
+Backends (--backend auto is nite):
+    nite  Kinect v1 or v2 through OpenNI2 + NiTE2: the `primesense` module
     demo  no Kinect: a moving test skeleton, to check the connection to DummyTuber
 
 Standalone use:
@@ -50,124 +48,7 @@ def nearest(bodies):
     return best
 
 
-# ------------------------------------------------------------------ Kinect v1, Windows (SDK 1.8, Kinect10.dll via ctypes)
-def run_k1(args, stop):
-    if os.name != 'nt':
-        raise BackendUnavailable('The Kinect v1 SDK is Windows-only.')
-    import ctypes
-    from ctypes import Structure, c_float, c_int, c_int64, c_uint32, byref
-    try:
-        dll = ctypes.WinDLL('Kinect10.dll')
-    except OSError:
-        raise BackendUnavailable('Kinect10.dll not found.',
-                                 'Install the Kinect for Windows SDK 1.8 (or Runtime 1.8) from Microsoft, plug in the Kinect v1 '
-                                 'with its power adapter, then try again.')
-
-    class Vector4(Structure):
-        _fields_ = [('x', c_float), ('y', c_float), ('z', c_float), ('w', c_float)]
-
-    class SkeletonData(Structure):
-        _fields_ = [('eTrackingState', c_int), ('dwTrackingID', c_uint32), ('dwEnrollmentIndex', c_uint32),
-                    ('dwUserIndex', c_uint32), ('Position', Vector4), ('SkeletonPositions', Vector4 * 20),
-                    ('eSkeletonPositionTrackingState', c_int * 20), ('dwQualityFlags', c_uint32)]
-
-    class SkeletonFrame(Structure):
-        _fields_ = [('liTimeStamp', c_int64), ('dwFrameNumber', c_uint32), ('dwFlags', c_uint32),
-                    ('vFloorClipPlane', Vector4), ('vNormalToGravity', Vector4), ('SkeletonData', SkeletonData * 6)]
-
-    NUI_INITIALIZE_FLAG_USES_SKELETON = 0x00000008
-    NUI_SKELETON_TRACKING_FLAG_ENABLE_SEATED_SUPPORT = 0x00000004
-    NUI_SKELETON_TRACKED = 2
-    dll.NuiInitialize.restype = c_int
-    dll.NuiSkeletonTrackingEnable.restype = c_int
-    dll.NuiSkeletonGetNextFrame.restype = c_int
-    dll.NuiTransformSmooth.restype = c_int
-    hr = dll.NuiInitialize(NUI_INITIALIZE_FLAG_USES_SKELETON)
-    if hr != 0:
-        raise BackendUnavailable('No Kinect v1 found (NuiInitialize failed, 0x%08x).' % (hr & 0xffffffff),
-                                 'Check the Kinect has its power adapter plugged in and shows up in Device Manager as "Kinect for Windows".')
-    try:
-        flags = NUI_SKELETON_TRACKING_FLAG_ENABLE_SEATED_SUPPORT if args.seated else 0
-        dll.NuiSkeletonTrackingEnable(None, flags)
-        out({'status': 'Kinect v1 running (%s mode)' % ('seated' if args.seated else 'standing'), 'backend': 'k1'})
-        # SDK 1.x joint order
-        idx = dict(spine=1, neck=2, head=3, shoulderL=4, elbowL=5, wristL=6, shoulderR=8, elbowR=9, wristR=10, hipL=12, hipR=16)
-        frame = SkeletonFrame()
-        while not stop[0]:
-            if dll.NuiSkeletonGetNextFrame(100, byref(frame)) != 0:
-                continue
-            dll.NuiTransformSmooth(byref(frame), None)
-            bodies = []
-            for sd in frame.SkeletonData:
-                if sd.eTrackingState != NUI_SKELETON_TRACKED:
-                    continue
-                j = {}
-                for name, i in idx.items():
-                    p, st = sd.SkeletonPositions[i], sd.eSkeletonPositionTrackingState[i]
-                    j[name] = [p.x, p.y, p.z, 1.0 if st == 2 else 0.5 if st == 1 else 0.0]
-                bodies.append(j)
-            b = nearest(bodies)
-            out({'joints': b, 'backend': 'k1'} if b else {'joints': None, 'backend': 'k1'})
-    finally:
-        dll.NuiShutdown()
-
-
-# ------------------------------------------------------------------ Kinect v2, Windows (SDK 2.0 + PyKinect2)
-def run_k2(args, stop):
-    if os.name != 'nt':
-        raise BackendUnavailable('The Kinect v2 SDK is Windows-only.')
-    try:
-        from pykinect2 import PyKinectV2, PyKinectRuntime
-    except Exception as e:  # ImportError, or PyKinect2's own errors on mismatched comtypes
-        raise BackendUnavailable('PyKinect2 is not usable (%s).' % e,
-                                 'Install the Kinect for Windows SDK 2.0, then in a terminal: '
-                                 'pip install comtypes==1.1.7 numpy  and  pip install git+https://github.com/Kinect/PyKinect2')
-    try:
-        k = PyKinectRuntime.PyKinectRuntime(PyKinectV2.FrameSourceTypes_Body)
-    except Exception as e:
-        raise BackendUnavailable('Could not open the Kinect v2 (%s).' % e,
-                                 'Check the Kinect v2 adapter is powered and plugged into a USB 3 port, and that the '
-                                 '"Kinect Configuration Verifier" from the SDK passes.')
-    J = PyKinectV2
-    idx = dict(spine=J.JointType_SpineMid, neck=J.JointType_SpineShoulder, head=J.JointType_Head,
-               shoulderL=J.JointType_ShoulderLeft, elbowL=J.JointType_ElbowLeft, wristL=J.JointType_WristLeft,
-               shoulderR=J.JointType_ShoulderRight, elbowR=J.JointType_ElbowRight, wristR=J.JointType_WristRight,
-               hipL=J.JointType_HipLeft, hipR=J.JointType_HipRight)
-    out({'status': 'Kinect v2 running', 'backend': 'k2'})
-    try:
-        last = time.time()
-        while not stop[0]:
-            if not k.has_new_body_frame():
-                time.sleep(0.005)
-                if time.time() - last > 3:
-                    out({'status': 'Kinect v2 open, waiting for frames (is the sensor light on?)', 'backend': 'k2'})
-                    last = time.time()
-                continue
-            last = time.time()
-            frame = k.get_last_body_frame()
-            bodies = []
-            if frame is not None:
-                for i in range(k.max_body_count):
-                    body = frame.bodies[i]
-                    if not body.is_tracked:
-                        continue
-                    j = {}
-                    for name, t in idx.items():
-                        jt = body.joints[t]
-                        st = jt.TrackingState
-                        j[name] = [jt.Position.x, jt.Position.y, jt.Position.z, 1.0 if st == 2 else 0.5 if st == 1 else 0.0]
-                    # hand state: 2 open, 3 closed, 4 lasso (anything else: unknown)
-                    j['_hands'] = {'L': {2: 'open', 3: 'closed', 4: 'lasso'}.get(body.hand_left_state),
-                                   'R': {2: 'open', 3: 'closed', 4: 'lasso'}.get(body.hand_right_state)}
-                    bodies.append(j)
-            b = nearest(bodies)
-            hands = b.pop('_hands', None) if b else None
-            out({'joints': b, 'hands': hands, 'backend': 'k2'} if hands else {'joints': b, 'backend': 'k2'})
-    finally:
-        k.close()
-
-
-# ------------------------------------------------------------------ OpenNI2 + NiTE2 (any OS; Kinect v1 via libfreenect, v2 via libfreenect2)
+# ------------------------------------------------------------------ OpenNI2 + NiTE2 (Kinect v1 via libfreenect, v2 via libfreenect2)
 def run_nite(args, stop):
     try:
         from primesense import openni2, nite2
@@ -246,13 +127,12 @@ def run_demo(args, stop):
         time.sleep(1.0 / args.fps)
 
 
-BACKENDS = {'k2': run_k2, 'k1': run_k1, 'nite': run_nite, 'demo': run_demo}
+BACKENDS = {'nite': run_nite, 'demo': run_demo}
 
 
 def main():
     ap = argparse.ArgumentParser(description='Kinect body tracking for DummyTuber')
     ap.add_argument('--backend', default='auto', choices=['auto'] + list(BACKENDS))
-    ap.add_argument('--seated', action='store_true', help='Kinect v1: seated mode (upper body only, best at a desk)')
     ap.add_argument('--openni-path', default='', help='folder with the OpenNI2 library (nite backend)')
     ap.add_argument('--nite-path', default='', help='folder with the NiTE2 library and its data folder (nite backend)')
     ap.add_argument('--fps', type=float, default=30.0, help='demo frame rate')
@@ -265,21 +145,17 @@ def main():
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
 
-    order = [args.backend] if args.backend != 'auto' else (['k2', 'k1', 'nite'] if os.name == 'nt' else ['nite'])
-    failures = []
-    for name in order:
-        try:
-            BACKENDS[name](args, stop)
-            return 0
-        except BackendUnavailable as e:
-            failures.append({'backend': name, 'error': str(e), 'hint': e.hint})
-        except (BrokenPipeError, KeyboardInterrupt):
-            return 0
-        except Exception as e:  # a backend that started and then failed
-            out({'error': '%s stopped: %s' % (name, e), 'backend': name})
-            return 1
-    out({'error': ' / '.join(f['error'] for f in failures), 'hint': ' '.join(f['hint'] for f in failures if f['hint']),
-         'tried': failures})
+    name = 'nite' if args.backend == 'auto' else args.backend
+    try:
+        BACKENDS[name](args, stop)
+        return 0
+    except BackendUnavailable as e:
+        out({'error': str(e), 'hint': e.hint})
+    except (BrokenPipeError, KeyboardInterrupt):
+        return 0
+    except Exception as e:  # a backend that started and then failed
+        out({'error': '%s stopped: %s' % (name, e), 'backend': name})
+        return 1
     return 2
 
 

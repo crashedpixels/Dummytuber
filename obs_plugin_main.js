@@ -113,8 +113,7 @@ function installTo(p) {
   put(path.join(p.dir, 'data', 'link.json'), JSON.stringify({ port, key: secret }), 0o600);
 }
 function state() {
-  if (process.platform !== 'linux') return { supported: false };
-  return { supported: true, built: fs.existsSync(BUILT), places: places().filter((p) => p.found || installed(p)).map((p) => ({ name: p.name, installed: installed(p) })) };
+  return { built: fs.existsSync(BUILT), places: places().filter((p) => p.found || installed(p)).map((p) => ({ name: p.name, installed: installed(p) })) };
 }
 function install() {
   const targets = places().filter((p) => p.found);
@@ -134,7 +133,7 @@ function init(o) {
   try { secret = fs.readFileSync(keyFile, 'utf8').trim(); } catch (e) { /* first start */ }
   if (!/^[0-9a-f]{48}$/.test(secret)) { secret = crypto.randomBytes(24).toString('hex'); fs.writeFileSync(keyFile, secret, { mode: 0o600 }); }
   // keep installed copies up to date with this app, and with the port it got this time
-  if (process.platform === 'linux' && fs.existsSync(BUILT)) for (const p of places()) if (installed(p)) try { installTo(p); } catch (e) { console.warn('OBS plugin:', e.message); }
+  if (fs.existsSync(BUILT)) for (const p of places()) if (installed(p)) try { installTo(p); } catch (e) { console.warn('OBS plugin:', e.message); }
 }
 // The app's server hands over upgrade requests it has already checked for coming from this PC
 function upgrade(req, socket, baseUrl) {
