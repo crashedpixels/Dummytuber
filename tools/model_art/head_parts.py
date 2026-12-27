@@ -4,7 +4,7 @@ rig_builder.js wraps them around the head. Every part is always there: what can'
 Usage: python3 tools/model_art/head_parts.py   (needs Pillow, numpy and scipy; reads parts/, writes into app/defaults/rig_project)"""
 import json, os
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 HERE = os.path.dirname(os.path.abspath(__file__)); PROJECT = os.path.join(HERE, '../../app/defaults/rig_project')
 FX, FY, CX = 2114, 572, 2495      # where the face lies on the canvas, and the middle of the head

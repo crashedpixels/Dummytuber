@@ -18,7 +18,7 @@ Pick a **Sensor** and press **Start**. **Auto** tries every option that fits you
 - Both Kinects need their own power adapter (the Xbox One Kinect also needs the Kinect Adapter for Windows and a USB 3 port).
 - **Seated (v1)** tracks the upper body only, which works best at a desk.
 - If the arms come out mirrored, tick **Swap left/right** (some NiTE setups label sides the other way).
-- Sit or stand 1.5 to 3 m from the sensor. Press **Re-centre** once you're in your normal pose.
+- Sit or stand 1.5 to 3 m from the sensor. Press **Center** once you're in your normal pose.
 - Kinect gives the body (arms, lean, turn). The face still comes from the webcam or the phone app. Pick each under "Face from" / "Body from".
 
 Skeleton tracking comes from Microsoft's SDKs, which are Windows-only. On Linux the only skeleton option is

@@ -15,8 +15,8 @@ const ATTACH_LABEL = {
 };
 const PIVOT_INFO = {
   SHOULDER_R: 'Shoulder pivot R', SHOULDER_L: 'Shoulder pivot L', ELBOW_R: 'Elbow pivot R', ELBOW_L: 'Elbow pivot L',
-  EYE_R: 'Eye centre R (blink line)', EYE_L: 'Eye centre L (blink line)', MOUTH: 'Mouth (lip parting line)',
-  HIP_Y: 'Hip line (body bends above it)', SHOULDER_Y: 'Shoulder line (top of the body lean)', FCX: 'Centre line',
+  EYE_R: 'Eye center R (blink line)', EYE_L: 'Eye center L (blink line)', MOUTH: 'Mouth (lip parting line)',
+  HIP_Y: 'Hip line (body bends above it)', SHOULDER_Y: 'Shoulder line (top of the body lean)', FCX: 'Center line',
 };
 
 export function startEditor(ctx) {

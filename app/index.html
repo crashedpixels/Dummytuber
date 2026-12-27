@@ -223,7 +223,7 @@
     </div>
     <div id="obsBox" style="display:none">
       <div class="ed-sec">Browser source</div>
-      <div class="row"><input id="obsUrl" size="26" readonly><button id="obsCopy">Copy</button></div>
+      <div class="row"><input id="obsUrl" size="26" readonly title="Address for the OBS browser source"><button id="obsCopy">Copy</button></div>
       <div class="hint">In OBS, add a Browser source with this address. It shows the avatar on a transparent background, so no green screen is needed. Keep DummyTuber open.</div>
       <div class="hint" id="obsSt"></div>
     </div>
@@ -382,7 +382,7 @@
     <div class="row">
       <label>Background</label>
       <select id="bgMode"><option value="color">Color</option><option value="green">Green screen</option><option value="magenta">Magenta screen</option><option value="checker">Checker</option></select>
-      <input id="bgColor" type="color" value="#3b4252">
+      <input id="bgColor" type="color" title="Background color" value="#3b4252">
     </div>
     <div class="row hint">Drag to move, scroll to zoom, double-click to reset. <kbd>H</kbd> hides this panel (for OBS window capture).</div>
   </details>
@@ -971,12 +971,19 @@ addEventListener('drop', async (e) => {
 
 // ------------------------------------------------------------------ UI: parameters, expressions, framing
 const pinned = new Map();     // param id -> value held by the user
+// A field's name for screen readers is the label just before it
+document.querySelectorAll('#panel input, #panel select').forEach((el) => {
+  const label = el.previousElementSibling;
+  if (label && label.tagName === 'LABEL' && !el.closest('label')) el.setAttribute('aria-label', label.textContent.trim());
+});
+// Names from model files, chat and rules, made safe to put in the page
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function paramName(id) { const p = cdi && cdi.Parameters && cdi.Parameters.find((x) => x.Id === id); return p ? p.Name : id.replace(/^Param/, ''); }
 function buildUI() {
   const box = $('#params'); box.innerHTML = '';
   model.ids.forEach((id, i) => {
     const row = document.createElement('div'); row.className = 'param';
-    row.innerHTML = `<span class="name" title="${id}">${paramName(id)}</span><input type="range" min="${model.min[i]}" max="${model.max[i]}" step="${(model.max[i] - model.min[i]) / 200}"><span class="val"></span><span class="pin" title="Hold this value"></span>`;
+    row.innerHTML = `<span class="name" title="${esc(id)}">${esc(paramName(id))}</span><input type="range" aria-label="${esc(paramName(id))}" min="${model.min[i]}" max="${model.max[i]}" step="${(model.max[i] - model.min[i]) / 200}"><span class="val"></span><span class="pin" title="Hold this value"></span>`;
     const [_, rng, val, pin] = row.children;
     rng.value = model.values[i];
     rng.oninput = () => { pinned.set(id, +rng.value); pin.classList.add('on'); };
@@ -2005,7 +2012,6 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
 
   // -------- rules editor
   const optList = (names, cur) => (cur && !names.includes(cur) ? [cur, ...names] : names).map((n) => `<option ${n === cur ? 'selected' : ''}>${n}</option>`).join('');
-  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   function nameChoices(type) {
     if (type === 'reaction') return Object.keys(REACTIONS);
     if (type === 'expression') return expressions.map((e) => e.name);
@@ -2034,7 +2040,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
       const key = fld === 'hold' ? 'mode' : fld;
       const ch = nameChoices(fld === 'name' ? a.type : fld === 'mode' ? 'background' : fld);
       if (fld === 'back') h += `<label>for</label><input data-k="seconds" data-j="${j}" size="4" placeholder="stay" title="Seconds until the lights go back to how they were. Empty: they stay." value="${esc(a.seconds)}"><label>s</label>`;
-      else if (fld === 'color') h += `<input type="color" data-k="color" data-j="${j}" value="${/^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#ff0000'}">`;
+      else if (fld === 'color') h += `<input type="color" title="Light color" data-k="color" data-j="${j}" value="${/^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#ff0000'}">`;
       else if (fld === 'to') h += `<label>to</label><input data-k="to" data-j="${j}" list="look_${a.what}" size="12" placeholder="random" title="Pick one, or {input} for what the viewer typed" value="${esc(a.to)}">`;
       else if (fld === 'pad') h += padSelect(a.pad, j);
       else if (ch) h += `<select data-k="${key}" data-j="${j}">${optList(ch, a[key])}</select>`;
@@ -2048,12 +2054,12 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
     rules.forEach((r, i) => {
       const d = document.createElement('div'); d.className = 'rule' + (r.on ? '' : ' off');
       const hint = (KINDS[r.trig] || ['', ''])[1];
-      d.innerHTML = `<div class="row" style="margin:0"><input type="checkbox" data-k="on" ${r.on ? 'checked' : ''}>
-        <input data-k="name" size="14" value="${esc(r.name)}">
+      d.innerHTML = `<div class="row" style="margin:0"><input type="checkbox" data-k="on" title="Rule on or off" ${r.on ? 'checked' : ''}>
+        <input data-k="name" size="14" title="The rule's name" value="${esc(r.name)}">
         <select data-k="trig">${KINDS[r.trig] ? '' : '<option selected disabled>No longer available</option>'}${[...new Set(Object.values(GROUPS))].map((n) => `<optgroup label="${n}">${Object.entries(KINDS).filter(([k]) => GROUPS[k.split(':')[0]] === n).map(([k, v]) => `<option value="${k}" ${k === r.trig ? 'selected' : ''}>${v[0]}</option>`).join('')}</optgroup>`).join('')}</select>
         ${hint ? `<input data-k="match" size="11" placeholder="${hint}" value="${esc(r.match)}">` : ''}
         ${AMOUNT[r.trig] ? `<input data-k="min" size="4" placeholder="${AMOUNT[r.trig]}" value="${esc(r.min)}">` : ''}
-        <label>cooldown</label><input data-k="cooldown" size="2" value="${esc(r.cooldown || 0)}">s
+        <label>cooldown</label><input data-k="cooldown" size="2" title="Seconds before it can run again" value="${esc(r.cooldown || 0)}">s
         <button data-test>Test</button><button data-addact>+ action</button><button data-rm title="Delete rule">Delete</button></div>
         ${r.actions.map(actHtml).join('')}`;
       d.querySelectorAll('[data-k]').forEach((el) => el.onchange = () => {
