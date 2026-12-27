@@ -1,6 +1,6 @@
 // DummyTuber integrations (Electron main process):
-//  - Control API: a small local HTTP API (default http://127.0.0.1:18765) that Stream Deck, DummyDeck, Streamer.bot,
-//    Touch Portal etc. can call to trigger expressions, motions and more. Actions run in the page (renderer).
+//  - Control API: a small local HTTP API (default http://127.0.0.1:18765) that DummyDeck, Streamer.bot,
+//    scripts etc. can call to trigger expressions, motions and more. Actions run in the page (renderer).
 //  - Twitch: Device Code sign-in, then EventSub over WebSocket for channel point redemptions, chat commands,
 //    follows, subs, gift subs, bits and raids.
 //  - Streamlabs and StreamElements: tips, and YouTube events through Streamlabs (streamlabs_main.js, streamelements_main.js).
@@ -83,13 +83,12 @@ function listen(res, headers) {
   tellListeners();
 }
 // Without a token, any web page open in a browser on this PC could poke the port, so browser requests are refused.
-// Tools (DummyDeck, curl) send neither header. The Stream Deck plugin is a local file, so its origin is "null" or file:.
+// Tools (DummyDeck, curl) send neither header.
 // Plain GETs (an <img> link) carry no Origin but do carry Sec-Fetch-Site. "same-origin" is refused too: this API serves
 // no pages, so that only happens when a site points its own name at 127.0.0.1 (DNS rebinding).
 function fromWebPage(headers) {
-  const origin = headers.origin, site = headers['sec-fetch-site'];
-  if (origin) return origin !== 'null' && !/^(file|streamdeck):/.test(origin);
-  return !!site && site !== 'none';
+  const site = headers['sec-fetch-site'];
+  return !!headers.origin || (!!site && site !== 'none');
 }
 function startControl(port, token, allowLan) {
   stopControl();
@@ -386,7 +385,7 @@ async function deckPads(deckPort, pin) {
   return { ok: true, pads: (res.json.profiles || []).flatMap((p) => (p.buttons || []).map((b) => ({ id: padId(p.id, b.id), name: `${p.name || p.id}: ${b.label || b.icon || b.id}` }))) };
 }
 async function deckPress(deckPort, pin, pad) {
-  if (!pin) return { ok: false, error: 'Connect to DummyDeck first (Stream Deck and DummyDeck, above)' };
+  if (!pin) return { ok: false, error: 'Connect to DummyDeck first (under Remote control)' };
   const base = deckBase(deckPort), [page, button] = String(pad || '').split('/').map(decodeURIComponent);
   if (!button) return { ok: false, error: 'No DummyDeck pad chosen' };
   let res;       // a pad can run a long sequence, so give it time

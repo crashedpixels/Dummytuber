@@ -345,13 +345,8 @@
         <div class="row"><button id="odGo" class="main" title="Lets rules press DummyDeck pads">Connect</button><button id="odAdd">Add a DummyTuber page to it</button></div>
         <div class="hint" id="odSt"></div>
       </details>
-      <details class="card" data-conn="streamdeck">
-        <summary><i></i><span><b>Stream Deck</b><small>Keys for expressions, reactions and more</small></span><em></em></summary>
-        <div class="row"><button id="sdInstall" class="main">Install the Elgato plugin</button></div>
-        <div class="hint" id="sdSt"></div>
-      </details>
       <details class="card" data-conn="control">
-        <summary><i></i><span><b>Control API</b><small>For the two above and for scripts</small></span><em></em></summary>
+        <summary><i></i><span><b>Control API</b><small>For DummyDeck and scripts</small></span><em></em></summary>
         <div class="row ig"><label>Port</label><input id="ctlPort" size="6" value="18765"><label>Token</label><input id="ctlToken" size="10" placeholder="optional"></div>
         <div class="row"><label><input type="checkbox" id="ctlLan"> Allow other devices</label><button id="ctlGo">Apply</button></div>
         <div class="hint" id="ctlSt"></div>
@@ -1411,7 +1406,7 @@ const DEMOS = {
 document.querySelectorAll('[data-demo]').forEach((b) => b.onclick = () => { demo.name = b.dataset.demo === 'stop' ? null : b.dataset.demo; demo.t = 0; });
 
 // ------------------------------------------------------------------ reactions: short motions played ON TOP of tracking
-// (for stream redemptions, Stream Deck buttons...). Each returns offsets for time t; they fade out by .len
+// (for stream redemptions, DummyDeck pads...). Each returns offsets for time t; they fade out by .len
 const REACTIONS = {
   bonk: { len: 1.1, f(t, o) { const k = Math.exp(-t * 4); o.ParamAngleY = -28 * k; o.ParamAngleZ = 12 * k * Math.cos(t * 18); o.ParamEyeLOpenMul = t < 0.35 ? 0.1 : 1; o.ParamEyeROpenMul = t < 0.35 ? 0.1 : 1; o.ParamExpShock = t > 0.3 && t < 0.9 ? 1 : 0; } },
   nod: { len: 1.3, f(t, o) { o.ParamAngleY = 14 * Math.sin(2 * Math.PI * 2 * t) * Math.exp(-t * 1.2); } },
@@ -2007,7 +2002,7 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   window.DT_runRule = (key) => {
     const r = rules.find((x, i) => String(i) === String(key) || (x.name || '').toLowerCase() === String(key).toLowerCase());
     if (!r) return { ok: false, error: 'No rule ' + key };
-    fire(r, { user: 'Stream Deck', input: '', amount: '', match: r.match || '' }); return { ok: true, message: 'Rule ' + r.name };
+    fire(r, { user: 'Button', input: '', amount: '', match: r.match || '' }); return { ok: true, message: 'Rule ' + r.name };
   };
 
   // -------- rules editor
@@ -2187,7 +2182,6 @@ document.querySelectorAll('[data-react]').forEach((b) => b.onclick = () => playR
   };
   $('#dcHookSave').onclick = async () => { await B.discordWebhook($('#dcHook').value.trim()); $('#dcHook').value = ''; $('#dcHook').placeholder = '(saved)'; showLine('#dcSt', 'Webhook saved.'); };
   $('#dcTest').onclick = async () => { const r = await runAction({ type: 'discord_post', text: 'Hello from DummyTuber!', snapshot: true }); showLine('#dcSt', r.ok ? 'Posted.' : r.error); };
-  $('#sdInstall').onclick = () => B.installStreamDeck().then((r) => { $('#sdSt').textContent = r.ok ? 'The plugin installer was opened.' : r.error; });
   async function loadPads(report) {
     const r = await B.deckPads(+$('#odPort').value || 8790, $('#odPin').value.trim());
     if (r.ok) { deckPads = r.pads; $('#odPin').value = ''; $('#odPin').placeholder = '(saved)'; draw(); }

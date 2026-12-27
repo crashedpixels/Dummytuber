@@ -30,7 +30,6 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `psc_main.js` | DummyController: live controller input for the avatar's hands, rumble and lightbar flashes |
 | `games_main.js` | Counter-Strike 2 and Dota 2 events, through Valve's Game State Integration |
 | `integrations_main.js` | Control API, Twitch (device sign-in plus EventSub), Discord (gateway bot plus webhook), DummyDeck page setup |
-| `streamdeck/com.dummytuber.control.sdPlugin/` | Elgato Stream Deck plugin source (`.streamDeckPlugin` is the same folder zipped) |
 | `build/` | The app icon |
 | `browser/` | Python server and start scripts for the no-install browser version |
 | `tools/model_pipeline/` | Python reference versions of the moc3 writer (`moc3lib.py`) and the rig builder (`build13.py`). `rig_builder.js` started as a port of them. Its head has since become a rounded solid that turns, so the head differs |
@@ -157,11 +156,6 @@ python3 browser/make_browser_build.py
 ```
 ```bash
 python3 build/browser/editor_server.py
-```
-
-## Rebuilding the Stream Deck plugin after editing it
-```bash
-cd streamdeck && rm -f com.dummytuber.control.streamDeckPlugin && python3 -m zipfile -c com.dummytuber.control.streamDeckPlugin com.dummytuber.control.sdPlugin
 ```
 
 ## Notes

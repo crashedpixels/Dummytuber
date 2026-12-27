@@ -47,7 +47,6 @@ contextBridge.exposeInMainWorld('integBridge', {
   deckAdd: (port, pin, buttons) => ipcRenderer.invoke('integ:deckAdd', port, pin, buttons),
   deckPads: (port, pin) => ipcRenderer.invoke('integ:deckPads', port, pin),
   deckPress: (pad) => ipcRenderer.invoke('integ:deckPress', pad),
-  installStreamDeck: () => ipcRenderer.invoke('integ:installStreamDeck'),
   auto: (k, v) => ipcRenderer.invoke('integ:auto', k, v),
   onStatus: (cb) => ipcRenderer.on('integ:status', (_e, s) => cb(s)),
   onEvent: (cb) => ipcRenderer.on('integ:event', (_e, ev) => cb(ev)),

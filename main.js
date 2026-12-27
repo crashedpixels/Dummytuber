@@ -227,7 +227,6 @@ function menu() {
       { label: 'Open exports folder (VTube Studio zip)', click: () => shell.openPath(path.join(DATA, 'exports')) },
       { label: 'Open data folder', click: () => shell.openPath(DATA) },
       { label: 'Install OBS plugin…', click: () => { const r = installObsPlugin(); dialog.showMessageBox(win, { type: r.ok ? 'info' : 'error', message: r.ok ? 'OBS plugin installed' : 'Could not install the OBS plugin', detail: r.message || r.error }); } },
-      { label: 'Install Elgato Stream Deck plugin…', click: () => installStreamDeck().then((r) => { if (!r.ok) dialog.showMessageBox(win, { type: 'error', message: 'Could not open the Stream Deck plugin', detail: r.error }); }) },
       { type: 'separator' },
       { label: 'Reset model and rig project to the original…', click: async () => {
         const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Cancel', 'Reset'], defaultId: 0, cancelId: 0,
@@ -247,15 +246,6 @@ function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(tpl));
 }
 
-// The Elgato plugin is a .streamDeckPlugin file: opening it hands it to the Stream Deck app, which installs it.
-async function installStreamDeck() {
-  const name = 'com.dummytuber.control.streamDeckPlugin';
-  const dst = path.join(app.getPath('temp'), name);
-  try { fs.copyFileSync(path.join(__dirname, 'streamdeck', name), dst); } catch (e) { return { ok: false, error: e.message }; }
-  const err = await shell.openPath(dst);
-  return err ? { ok: false, error: err + ' (is the Elgato Stream Deck app installed?)' } : { ok: true };
-}
-
 app.whenReady().then(async () => {
   setupData();
   // the webcam (face tracking) and mic (lip sync) are used only inside this window
@@ -270,7 +260,6 @@ app.whenReady().then(async () => {
   ipcMain.handle('live:info', () => ({ url: `http://127.0.0.1:${PORT}/?obs=1`, fixed: PORT === APP_PORT, viewers: obs.viewers() }));
   ipcMain.on('live:send', (_e, kind, data) => obs.send(kind, data));
   obs.setOnViewers((n) => { if (win && !win.isDestroyed()) win.webContents.send('live:viewers', n); });
-  ipcMain.handle('integ:installStreamDeck', () => installStreamDeck());
   // integrations: actions requested over the control API / by Twitch & Discord rules run in the page
   const pending = new Map(); let seq = 0;
   ipcMain.on('control:result', (_e, id, result) => { const r = pending.get(id); if (r) { pending.delete(id); r(result); } });

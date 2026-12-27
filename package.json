@@ -34,7 +34,6 @@
       "!tools/pad_art/**",
       "sidecar.js",
       "kinect_main.js",
-      "streamdeck/**/*",
       "app/**/*",
       "build/icon.png"
     ],
