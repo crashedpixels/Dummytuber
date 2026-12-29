@@ -5,7 +5,9 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 ## Layout
 | Path | What it is |
 |---|---|
-| `app/index.html`, `app/style.css` | The app page: WebGL renderer, expressions, tracking hub, rig editor UI, running rules, connections |
+| `app/index.html`, `app/style.css` | The app page |
+| `app/page/` | What runs that page, a file for each part: `draw.js`, `models.js`, `trackers.js`, `motions.js`, `actions.js`, `rules.js`, `connections.js` and so on. `app.js` starts them |
+| `app/settings/backup.js` | Saving settings and rules to a file (View > Backup), and loading them. Sign-ins aren't in it |
 | `app/live2d/model.js` | Live2D models: the moc3 reader, posing and physics |
 | `app/rules/rules.js` | What rules can react to and do, the example rules, and when an event sets one off |
 | `app/three/vrm_model.js` | 3D models (VRM 0.x and 1.0) through three.js and three-vrm. It takes the same standard parameters as a Live2D model and turns them into head, body and arm bones, blinks, gaze, mouth shapes and expressions, so every tracker, motion and Control API action works on 3D too. Also finger curls (webcam hand tracking, VMC finger bones, Kinect v2 open/closed hands) and the 3D lighting presets and controls |
@@ -94,7 +96,7 @@ A rule with **Change the look** changes something for a number of seconds, then 
 
 `random` picks another one each time, and `{input}` uses what the viewer typed with a channel-point redemption or a tip. If that isn't something it knows, nothing changes. Different looks add up, and a new one of the same kind starts the time again. **Restore examples** includes three, switched off, but it replaces all your rules. They show on the controller the avatar holds, so it has to be holding one. DummyDeck pads can do the same.
 
-For developers: every look is one entry in `LOOKS` in `app/index.html`.
+For developers: every look is one entry in `LOOKS` in `app/page/actions.js`.
 
 Rules can also use **Controller: rumble** and **Controller: flash light**. DummyController puts your lightbar color back afterwards. If rumble is switched off there, it stays off.
 

@@ -1,5 +1,5 @@
 // Reads a Live2D model (.moc3, v1 layout), works out where every point of it goes for the current parameters, and swings
-// its hair and clothes. Nothing here draws or touches the page: index.html does that.
+// its hair and clothes. Nothing here draws or touches the page: ../page/draw.js does that.
 import { clamp } from '../tracking/accuracy.js';
 
 // ------------------------------------------------------------------ moc3 reader

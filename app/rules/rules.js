@@ -1,4 +1,4 @@
-// What a rule can react to and do, the example rules, and whether an event sets one off. The rules editor is in index.html.
+// What a rule can react to and do, the example rules, and whether an event sets one off. The rules editor is in ../page/rules.js.
 
 export const KINDS = {   // what can trigger a rule; `match` is what the text box compares against
   'twitch:redemption': ['Twitch channel-point redemption', 'Reward name'],
