@@ -5,7 +5,9 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 ## Layout
 | Path | What it is |
 |---|---|
-| `app/index.html` | The whole app page: moc3 reader and WebGL renderer, physics, expressions, tracking hub, rig editor UI, rules engine, connections |
+| `app/index.html`, `app/style.css` | The app page: WebGL renderer, expressions, tracking hub, rig editor UI, running rules, connections |
+| `app/live2d/model.js` | Live2D models: the moc3 reader, posing and physics |
+| `app/rules/rules.js` | What rules can react to and do, the example rules, and when an event sets one off |
 | `app/three/vrm_model.js` | 3D models (VRM 0.x and 1.0) through three.js and three-vrm. It takes the same standard parameters as a Live2D model and turns them into head, body and arm bones, blinks, gaze, mouth shapes and expressions, so every tracker, motion and Control API action works on 3D too. Also finger curls (webcam hand tracking, VMC finger bones, Kinect v2 open/closed hands) and the 3D lighting presets and controls |
 | `app/vendor/three/` | three.js and @pixiv/three-vrm (MIT) |
 | `app/rig_builder/rig_builder.js` | Builds the rigged `.moc3` and model files from the layer PNGs and `edits.json` (the editor's live rebuild and export use this) |
@@ -35,6 +37,7 @@ DummyTuber is a VTuber app with a built-in Live2D rig editor, made for the Crash
 | `tools/model_pipeline/` | Python reference versions of the moc3 writer (`moc3lib.py`) and the rig builder (`build13.py`). `rig_builder.js` started as a port of them. Its head has since become a rounded solid that turns, so the head differs |
 | `tools/model_art/head_parts.py` | Cuts his face art into the parts his head is made of, and draws the ones that show when he turns or nods: crown light, temple plates, ears, jaw underside, nose. Nothing fades: `rig_builder.js` wraps and folds every part |
 | `tools/model_art/neck_part.py` | Closes the open top of his neck art with a plated throat, so no hole shows under his chin |
+| `tests/` | Tests for the model, rules, Control API, game events, tracker messages and Hue colors: `npm test` (Node 22) |
 | `DUMMYDECK_INTEGRATION.md` | How DummyTuber and DummyDeck (formerly OpenDeck) talk to each other |
 
 ## Run from source
